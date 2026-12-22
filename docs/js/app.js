@@ -351,7 +351,7 @@
   (async () => {
     try { const had = await BO.load(); if (BO.DEMO && !had) await window.demoFill(BO); }
     catch (e) { console.error(e); $('#app').innerHTML = '<div class="lock"><h1>This browser cannot save bills</h1><p>Open this page in normal Chrome or Edge, not in a private window.</p></div>'; return; }
-    BO.on(w => { if (w === 'saved') return; if (w === 'link') { status(); const e = $('#lstate'); if (e) e.textContent = phones(Link.info()); if (PH && !Link.info().seen !== !!$('#wait')) render(true); return; } if (w === 'other') { head(); if (!$('#dlg').open) render(true); } else toast('Not saved. This device may be full. Save a backup now.'); });
+    BO.on(w => { if (w === 'saved') return; if (w === 'link') { status(); const e = $('#lstate'), i = Link.info(); if (e && i.role === 'main') e.textContent = phones(i); else if (e) render(true); if (PH && !Link.info().seen !== !!$('#wait')) render(true); return; } if (w === 'other') { head(); if (!$('#dlg').open) render(true); } else toast('Not saved. This device may be full. Save a backup now.'); });
     if (BO.DEMO) { document.body.classList.add('demo'); $$('#nav a').forEach(a => a.href = a.getAttribute('href')); }
     if (PH) document.body.classList.add('phone'); await Link.start().catch(e => console.error(e)); head(); render(); setInterval(tick, 1000); navigator.storage?.persist?.();
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
