@@ -1,4 +1,5 @@
-/* Break Out Snooker Club: the screens. Pages are #/ (tables), #/t/2, #/t/2/bill, #/bills, #/bill/12, #/owner, #/owner/settings. */
+/* Break Out Snooker Club: the screens. Pages are #/ (tables), #/t/2, #/t/2/bill, #/bills, #/bill/12, #/owner, #/owner/settings.
+   On the owner's own phone (PH) the tables and bills are for looking only; expenses can be entered there too. */
 'use strict';
 (() => {
   const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
@@ -15,7 +16,8 @@
   const rateText = t => perTime() ? `${rs(BO.S.set.rate[t].h)} an hour` : `${rs(BO.S.set.rate[t].f)} a frame`;
   const ball = (t, c = '') => `<span class="ball b${t} ${c}">${t}</span>`;
   const back = (href, text) => `<a class="back" href="${href}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4 6.5 10l6 6"/></svg>${text}</a>`;
-  const ui = { route: '', snack: null, pay: 'cash', day: '', month: '', owner: BO.DEMO, tries: 0, lockTill: 0, code: '' };
+  const PH = BO.PHONE, ago = ts => BO.ymd(new Date(ts)) === BO.ymd(new Date()) ? clock(ts) : `${date(BO.ymd(new Date(ts)))}, ${clock(ts)}`;
+  const ui = { route: '', qr: false, snack: null, pay: 'cash', day: '', month: '', owner: BO.DEMO, tries: 0, lockTill: 0, code: '' };
 
   /* ---------- messages, undo, questions ---------- */
   let toastT = 0, lastUndo = null;
@@ -49,14 +51,14 @@
   function card(t) {
     const L = BO.S.live[t], f = BO.running(L), x = BO.totals(t), n = L?.frames.length || 0;
     const top = `<a class="tap" href="#/t/${t}" aria-label="Open table ${t}"></a><div class="baulk">${ball(t)}</div>`;
-    if (!L) return `<section class="tb off">${top}<div class="in"><h2>Table ${t}</h2><p class="st">Free</p><p class="sub">${rateText(t)}</p></div><div class="act"><button class="btn line" id="go${t}" data-a="start" data-t="${t}">Start frame</button></div></section>`;
-    if (f) return `<section class="tb lit">${top}<div class="in"><h2>Table ${t}${L.name ? `<small>${esc(L.name)}</small>` : ''}</h2><p class="clk" data-clk="${f.s}">${run(Date.now() - f.s)}</p><p class="sub">Frame ${n}, <i>from </i>${clock(f.s)}</p></div><div class="act"><p class="amt" data-sum="${t}">${rs(x.sum)}</p><button class="btn main" id="go${t}" data-a="end" data-t="${t}">End frame</button></div></section>`;
-    return `<section class="tb rest">${top}<div class="in"><h2>Table ${t}${L.name ? `<small>${esc(L.name)}</small>` : ''}</h2><p class="st">${n ? `Frame ${n} ended` : 'No frame yet'}</p><p class="sub">${n ? `${many(n, 'frame')}, ${dur(x.mins)}` : ''}</p></div><div class="act"><p class="amt">${rs(x.sum)}</p><button class="btn line" data-a="start" data-t="${t}">Frame ${n + 1}</button><a class="btn main" href="#/t/${t}/bill">Final bill</a></div></section>`;
+    if (!L) return `<section class="tb off">${top}<div class="in"><h2>Table ${t}</h2><p class="st">Free</p><p class="sub">${rateText(t)}</p></div>${PH ? '' : `<div class="act"><button class="btn line" id="go${t}" data-a="start" data-t="${t}">Start frame</button></div>`}</section>`;
+    if (f) return `<section class="tb lit">${top}<div class="in"><h2>Table ${t}${L.name ? `<small>${esc(L.name)}</small>` : ''}</h2><p class="clk" data-clk="${f.s}">${run(BO.now() - f.s)}</p><p class="sub">Frame ${n}, <i>from </i>${clock(f.s)}</p></div><div class="act"><p class="amt" data-sum="${t}">${rs(x.sum)}</p>${PH ? '' : `<button class="btn main" id="go${t}" data-a="end" data-t="${t}">End frame</button>`}</div></section>`;
+    return `<section class="tb rest">${top}<div class="in"><h2>Table ${t}${L.name ? `<small>${esc(L.name)}</small>` : ''}</h2><p class="st">${n ? `Frame ${n} ended` : 'No frame yet'}</p><p class="sub">${n ? `${many(n, 'frame')}, ${dur(x.mins)}` : ''}</p></div><div class="act"><p class="amt">${rs(x.sum)}</p>${PH ? '' : `<button class="btn line" data-a="start" data-t="${t}">Frame ${n + 1}</button><a class="btn main" href="#/t/${t}/bill">Final bill</a>`}</div></section>`;
   }
   function vTables() {
     const d = BO.day(BO.today()), live = BO.TABLES.filter(t => BO.S.live[t]), r = BO.S.set.rate;
     const same = new Set(BO.TABLES.map(rateText)).size === 1;
-    return `${BO.S.set.rateOk || BO.DEMO ? '' : `<div class="note"><p>The rate is only a sample: ${same ? rateText(1) : 'different for each table'}. Put in your own rate before the first real bill.</p><a class="btn" href="#/owner/settings">Set the rate</a></div>`}
+    return `${BO.S.set.rateOk || BO.DEMO || PH ? '' : `<div class="note"><p>The rate is only a sample: ${same ? rateText(1) : 'different for each table'}. Put in your own rate before the first real bill.</p><a class="btn" href="#/owner/settings">Set the rate</a></div>`}
     <div class="hall">${BO.TABLES.map(card).join('')}
     <section class="day"><h2>Today</h2><p class="big">${rs(d.total)}</p><dl><div><dt>Cash</dt><dd>${rs(d.cash)}</dd></div><div><dt>UPI</dt><dd>${rs(d.upi)}</dd></div><div><dt>Not paid</dt><dd>${rs(d.due)}</dd></div></dl><p class="sub">${many(d.n, 'bill')} made. ${live.length ? `${many(live.length, 'table')} still open.` : 'All tables are free.'}</p></section></div>`;
   }
@@ -66,8 +68,9 @@
   function vTable(t) {
     const L = BO.S.live[t], f = BO.running(L), n = L?.frames.length || 0, x = BO.totals(t), last = L?.frames[n - 1];
     const head = `<div class="top">${back('#/', 'Tables')}<nav class="hop" aria-label="Go to table">${BO.TABLES.map(k => { const M = BO.S.live[k]; return `<a href="#/t/${k}" class="${k === t ? 'on' : ''}" ${k === t ? 'aria-current="page"' : ''} aria-label="Table ${k}${BO.running(M) ? ', playing' : M ? ', open' : ', free'}">${ball(k)}<i class="${BO.running(M) ? 'play' : M ? 'open' : ''}"></i></a>`; }).join('')}</nav></div>`;
-    if (!L) return `${head}<h1>Table ${t}</h1><div class="felt off"><p class="ft">This table is free</p><p class="sub">${rateText(t)}</p><div class="row"><button class="btn main xl" id="startbig" data-a="start" data-t="${t}">Start frame 1</button></div><p class="sub">Already playing? Start it now, then change the start time.</p></div>`;
-    const panel = f ? `<div class="felt"><p class="ft">Frame ${n}</p><p class="clk huge" data-clk="${f.s}">${run(Date.now() - f.s)}</p><p class="fa"><b data-famt="${t}">${rs(BO.amt(f, t))}</b> for this frame</p><p class="sub">Started ${clock(f.s)}, ${rateText(t)} <button class="lnk" data-a="fix" data-t="${t}" data-i="${n - 1}">Change start time</button></p><div class="row"><button class="btn main xl" id="endf" data-a="end" data-t="${t}">End frame</button><button class="btn line xl" id="endn" data-a="next" data-t="${t}">End and start next</button></div></div>`
+    if (!L) return `${head}<h1>Table ${t}</h1><div class="felt off"><p class="ft">This table is free</p><p class="sub">${rateText(t)}</p>${PH ? '' : `<div class="row"><button class="btn main xl" id="startbig" data-a="start" data-t="${t}">Start frame 1</button></div><p class="sub">Already playing? Start it now, then change the start time.</p>`}</div>`;
+    if (PH) return `${head}<div class="cols"><div><h1>Table ${t}${L.name ? `<small class="nm">${esc(L.name)}</small>` : ''}</h1>${f ? `<div class="felt gap"><p class="ft">Frame ${n}</p><p class="clk huge" data-clk="${f.s}">${run(BO.now() - f.s)}</p><p class="fa"><b data-famt="${t}">${rs(BO.amt(f, t))}</b> for this frame</p><p class="sub">Started ${clock(f.s)}, ${rateText(t)}</p></div>` : `<div class="felt rest gap"><p class="ft">${n ? `Frame ${n} ended at ${clock(last.e)}` : 'No frame is running'}</p><p class="fa">${n ? `<b>${rs(last.amt)}</b> for ${dur(BO.mins(last))}` : ''}</p></div>`}</div><div><h2 class="first">Bill so far</h2><table class="grid"><tbody>${L.frames.map((r, i) => `<tr><td>Frame ${i + 1}, ${clock(r.s)} to ${r.e ? clock(r.e) : 'now'}</td><td ${r.e ? '' : `data-famt="${t}"`}>${rs(BO.amt(r, t))}</td></tr>`).join('')}${L.items.map(i => `<tr><td>${esc(i.n)}, ${i.q} × ${rs(i.p)}</td><td>${rs(i.p * i.q)}</td></tr>`).join('')}</tbody><tfoot><tr><th>Total</th><td data-sum="${t}">${rs(x.sum)}</td></tr></tfoot></table></div></div>`;
+    const panel = f ? `<div class="felt"><p class="ft">Frame ${n}</p><p class="clk huge" data-clk="${f.s}">${run(BO.now() - f.s)}</p><p class="fa"><b data-famt="${t}">${rs(BO.amt(f, t))}</b> for this frame</p><p class="sub">Started ${clock(f.s)}, ${rateText(t)} <button class="lnk" data-a="fix" data-t="${t}" data-i="${n - 1}">Change start time</button></p><div class="row"><button class="btn main xl" id="endf" data-a="end" data-t="${t}">End frame</button><button class="btn line xl" id="endn" data-a="next" data-t="${t}">End and start next</button></div></div>`
       : `<div class="felt rest"><p class="ft">${n ? `Frame ${n} ended at ${clock(last.e)}` : 'No frame is running'}</p><p class="fa">${n ? `<b>${rs(last.amt)}</b> for ${dur(BO.mins(last))}` : 'The clock is stopped'}</p><div class="row"><button class="btn main xl" id="endf" data-a="start" data-t="${t}">Start frame ${n + 1}</button></div></div>`;
     const frames = L.frames.map((r, i) => `<li><button class="fr" data-a="fix" data-t="${t}" data-i="${i}" aria-label="Change frame ${i + 1}"><span class="n">Frame ${i + 1}</span><span>${clock(r.s)} to ${r.e ? clock(r.e) : 'now'}</span><span data-fmin="${r.e ? '' : t}">${dur(BO.mins(r))}</span><b ${r.e ? '' : `data-famt="${t}"`}>${rs(BO.amt(r, t))}</b></button></li>`).reverse().join('');
     const k = ui.snack, set = BO.S.set.items;
@@ -99,7 +102,7 @@
   }
   const share = '<div class="row"><button type="button" class="btn" data-a="print">Print</button><button type="button" class="btn" data-a="wa">Send on WhatsApp</button></div>';
   function vBill(t) {
-    const L = BO.S.live[t]; if (!L || BO.running(L)) { location.replace(`#/t/${t}`); return ''; }
+    const L = BO.S.live[t]; if (PH || !L || BO.running(L)) { location.replace(`#/t/${t}`); return ''; }
     const b = draft(t), names = { cash: 'Cash', upi: 'UPI', due: 'Pay later' };
     return `<div class="top">${back(`#/t/${t}`, `Table ${t}`)}</div><div class="cols billv"><div>${slip(b, true)}</div><form class="pane" data-f="close" data-t="${t}" novalidate><h1>Final bill</h1><p class="big" id="bigtotal">${rs(b.total)}</p>
       <label class="fl">Customer name<input value="${esc(L.name)}" maxlength="40" autocomplete="off" data-c="name" data-t="${t}" id="bname"></label>
@@ -110,7 +113,7 @@
   function vSaved(no) {
     const b = BO.bill(no); if (!b) return `<div class="top">${back('#/bills', 'Bills')}</div><p class="hint">Bill ${no} is not here. It may have been deleted.</p>`;
     return `<div class="top">${back('#/bills', 'Bills')}</div><div class="cols billv"><div>${slip(b)}</div><div class="pane"><h1>Bill ${b.no}</h1><p class="big">${rs(b.total)}</p><p>${BO.isDue(b) ? `Not paid yet${b.name ? ` by ${esc(b.name)}` : ''}.` : `${paidText(b)}, ${date(BO.ymd(new Date(b.paidAt)))} at ${clock(b.paidAt)}.`}</p>
-      ${BO.isDue(b) ? `<div class="row"><button class="btn main" data-a="paid" data-no="${no}" data-by="cash">Paid by cash</button><button class="btn main" data-a="paid" data-no="${no}" data-by="upi">Paid by UPI</button></div>` : ''}${share}<div class="row"><a class="btn" href="#/">Back to tables</a></div><button class="lnk dim" data-a="delbill" data-no="${no}">Delete this bill</button></div></div>`;
+      ${BO.isDue(b) && !PH ? `<div class="row"><button class="btn main" data-a="paid" data-no="${no}" data-by="cash">Paid by cash</button><button class="btn main" data-a="paid" data-no="${no}" data-by="upi">Paid by UPI</button></div>` : ''}${share}<div class="row"><a class="btn" href="#/">Back to tables</a></div>${PH ? '' : `<button class="lnk dim" data-a="delbill" data-no="${no}">Delete this bill</button>`}</div></div>`;
   }
   function waText(b) {
     const s = BO.S.set;
@@ -129,11 +132,30 @@
   }
 
   /* ---------- owner ---------- */
-  function vLock() {
-    if (!BO.S.set.pin) return `<div class="lock"><h1>Owner page</h1><p>Sales, expenses and profit for the month, and your rates. Choose a 4-digit PIN so only you can open it.</p><form data-f="newpin" novalidate>${pinBox('pin', 'New PIN')}${pinBox('pin2', 'Same PIN again')}<p class="err" role="alert"></p><button class="btn main xl">Save PIN and open</button></form></div>`;
-    return `<div class="lock"><h1>Owner page</h1><p>Enter your PIN to see sales, expenses and profit.</p><form data-f="unlock" novalidate>${pinBox('pin', 'PIN')}<p class="err" role="alert"></p><button class="btn main xl">Open</button></form><button class="lnk dim" data-a="forgot">Forgot the PIN?</button></div>`;
+  function vJoin(k) {
+    if (Link.info().role === 'main') return `<div class="lock"><h1>This is the counter</h1><p>Open this link on the owner's phone instead.</p><a class="btn" href="#/">Back to tables</a></div>`;
+    return `<div class="lock"><h1>Owner's phone</h1>${k ? `<p>Connect this phone to the counter. You will see the tables, bills and profit here, and you can enter expenses.</p>${!PH && BO.list().length ? `<p class="hint">This device has ${many(BO.list().length, 'bill')} of its own. They stay saved, but are hidden while it is the owner's phone.</p>` : ''}<button class="btn main xl" data-a="join" data-k="${esc(k)}">Connect this phone</button><p class="hint">On an iPhone, add this page to the Home Screen first, open it from there, and paste the link: Owner, then "This is the owner's phone".</p>` : `<p>On the counter, open Owner, then Rates and settings, then "Connect a phone". Scan the code with this phone's camera, or paste the link here.</p><form data-f="join" novalidate><label class="fl">Link from the counter<input name="k" autocomplete="off" autocapitalize="off" spellcheck="false" id="jk"></label><p class="err" role="alert"></p><button class="btn main xl">Connect this phone</button></form>`}</div>`;
   }
-  const ownerHead = on => `<div class="hd own"><nav class="tabs"><a href="#/owner" class="${on === 'm' ? 'on' : ''}">Month</a><a href="#/owner/settings" class="${on === 's' ? 'on' : ''}">Rates and settings</a></nav>${BO.DEMO ? '' : '<button class="btn" data-a="lock">Lock</button>'}</div>${ui.code ? `<div class="note"><p>Your PIN is saved. If you ever forget it, this code opens the page: <b class="code">${ui.code}</b> Write it down now. It is shown only once.</p><button class="btn" data-a="codeok">I wrote it down</button></div>` : ''}`;
+  const wait = () => `<div class="lock" id="wait"><h1>Waiting for the counter</h1><p>Open the system on the counter device and keep it on the internet. Everything appears here by itself, usually within a few seconds.</p><button class="lnk dim" data-a="leave">Disconnect this phone</button></div>`;
+  function status() {
+    const i = Link.info(), el = $('#link'); if (i.role !== 'phone') { el.hidden = true; return; } el.hidden = false; el.className = i.live ? 'on' : '';
+    el.innerHTML = i.bye ? `<span>The counter has disconnected this phone. What you see is from ${i.seen ? ago(i.seen) : 'before'}.</span>` : i.live ? `<span>Live from the counter${i.gaps ? '. Older bills are still coming in' : ''}${i.wait ? '. Sending your expenses' : ''}</span>` : `<span>${i.up ? 'The counter is off or not on the internet' : 'This phone is not connected right now'}${i.seen ? `. Showing ${ago(i.seen)}` : ''}${i.gaps ? '. Some bills will come when it is on again' : ''}${i.wait ? '. Your new expenses reach it then too' : ''}</span>`;
+  }
+  function vPhone() {
+    const i = Link.info();
+    if (PH) return `<h2 class="first">This phone</h2><p>${i.live ? 'Connected to the counter.' : 'Not hearing from the counter right now.'} Tables, bills and rates are changed on the counter. Expenses can be entered on both.</p><div class="row"><button class="btn" data-a="leave">Disconnect this phone</button></div>`;
+    if (BO.DEMO) return '';
+    const far = !Link.can || !location.protocol.startsWith('https');
+    if (i.role !== 'main') return `<h2 class="first">Owner's phone</h2><p class="hint">See the tables, sales and profit on your own phone while the staff use this device. You can enter expenses from there too.</p>${far ? '<p class="hint">This works from the online address of the system, not from this copy.</p>' : ''}<div class="row"><button class="btn main" data-a="link" ${Link.can ? '' : 'disabled'}>Connect a phone</button></div>`;
+    return `<h2 class="first">Owner's phone</h2><p id="lstate">${phones(i)}</p>${ui.qr ? `<div class="qrbox">${QR.qrSVG(Link.url(), 230, { label: 'Code that connects the owner\'s phone' })}<p>Scan this with your phone's camera and open the link. Anyone who scans it can see the sales, so do not share it or leave it on the screen.</p></div><div class="row"><button class="btn" data-a="copylink">Copy the link</button><button class="btn" data-a="qr">Hide the code</button></div>` : `<div class="row"><button class="btn main" data-a="qr">Show the code</button></div>`}<div class="row"><button class="lnk dim" data-a="cut">Disconnect all phones</button></div>`;
+  }
+  const phones = i => i.phones.length ? `${many(i.phones.length, 'phone')} connected, last opened ${ago(Math.max(...i.phones))}.${i.up ? '' : ' This device is not on the internet right now.'}` : i.up ? 'Ready. No phone has connected yet.' : 'Connecting to the internet.';
+  function vLock() {
+    if (PH && !BO.S.set.pin) return wait();
+    if (!BO.S.set.pin) return `<div class="lock"><h1>Owner page</h1><p>Sales, expenses and profit for the month, and your rates. Choose a 4-digit PIN so only you can open it.</p><form data-f="newpin" novalidate>${pinBox('pin', 'New PIN')}${pinBox('pin2', 'Same PIN again')}<p class="err" role="alert"></p><button class="btn main xl">Save PIN and open</button></form>${Link.can ? '<a class="lnk dim" href="#/join">This is the owner\'s phone, not the counter</a>' : ''}</div>`;
+    return `<div class="lock"><h1>Owner page</h1><p>Enter ${PH ? 'the PIN from the counter' : 'your PIN'} to see sales, expenses and profit.</p><form data-f="unlock" novalidate>${pinBox('pin', 'PIN')}<p class="err" role="alert"></p><button class="btn main xl">Open</button></form><button class="lnk dim" data-a="forgot">Forgot the PIN?</button></div>`;
+  }
+  const ownerHead = on => `<div class="hd own"><nav class="tabs"><a href="#/owner" class="${on === 'm' ? 'on' : ''}">Month</a><a href="#/owner/settings" class="${on === 's' ? 'on' : ''}">${PH ? 'Settings' : 'Rates and settings'}</a></nav>${BO.DEMO ? '' : '<button class="btn" data-a="lock">Lock</button>'}</div>${ui.code ? `<div class="note"><p>Your PIN is saved. If you ever forget it, this code opens the page: <b class="code">${ui.code}</b> Write it down now. It is shown only once.</p><button class="btn" data-a="codeok">I wrote it down</button></div>` : ''}`;
   function chart(m) {
     const W = Math.max(620, Math.min(1300, $('#app').clientWidth - (innerWidth > 640 ? 56 : 28))), H = 240, l = 52, b = 24, top = 22, iw = W - l - 4, ih = H - b - top, max = Math.max(...m.days.map(d => d.sales));
     if (!max) return '<p class="hint">The chart starts with the first bill of the month.</p>';
@@ -149,42 +171,47 @@
     return `${ownerHead('m')}<p class="ponly">${esc([BO.S.set.name, BO.S.set.place].filter(Boolean).join(', '))}</p><div class="hd"><h1>${monthName(k)}</h1><div class="pick"><button data-a="month" data-d="-1" aria-label="Month before">‹</button><button data-a="month" data-d="1" aria-label="Month after" ${cur ? 'disabled' : ''}>›</button></div></div>
       <div class="eq"><div><p>Sales</p><b>${rs(m.total)}</b></div><i>−</i><div><p>Expenses</p><b>${rs(m.spent)}</b></div><i>=</i><div class="res ${m.profit < 0 ? 'loss' : ''}"><p>${word}${cur ? ' so far' : ''}</p><b>${rs(m.profit)}</b></div></div>
       <p class="hint">${m.due ? `${rs(m.due)} of these sales is not paid yet. ` : ''}${m.old ? `${rs(m.old)} came in this month from older bills. ` : ''}${cur && live ? `${many(live, 'open table')} will count when the bill is closed. ` : ''}${prev.n || prev.spent ? `${monthName(prev.k)}: ${prev.profit < 0 ? 'loss' : 'profit'} ${rs(Math.abs(prev.profit))}.` : ''}</p>
-      <div class="cols own2"><div><h2 class="first">Expenses</h2><form class="exp noprint" data-f="exp" novalidate><label class="fl">For<select name="cat">${BO.CATS.map(c => `<option ${c === ui.cat ? 'selected' : ''}>${c}</option>`).join('')}</select></label><label class="fl">Amount<span class="rs"><input name="amt" id="xamt" type="number" inputmode="numeric" min="1" step="1"></span></label><label class="fl">Date<input name="d" type="date" value="${cur ? BO.ymd(new Date()) : `${k}-${p2(BO.daysIn(k))}`}" min="${k}-01" max="${k}-${p2(BO.daysIn(k))}"></label><label class="fl">Note<input name="note" maxlength="60" autocomplete="off" placeholder="Paid to, or what for"></label><p class="err" role="alert"></p><button class="btn main">Add expense</button></form>
+      <div class="cols own2"><div><h2 class="first">Expenses</h2><form class="exp noprint" data-f="exp" novalidate><label class="fl">For<select name="cat" id="xcat">${BO.CATS.map(c => `<option ${c === ui.cat ? 'selected' : ''}>${c}</option>`).join('')}</select></label><label class="fl">Amount<span class="rs"><input name="amt" id="xamt" type="number" inputmode="numeric" min="1" step="1"></span></label><label class="fl">Date<input name="d" id="xd" type="date" value="${cur ? BO.ymd(new Date()) : `${k}-${p2(BO.daysIn(k))}`}" min="${k}-01" max="${k}-${p2(BO.daysIn(k))}"></label><label class="fl">Note<input name="note" id="xnote" maxlength="60" autocomplete="off" placeholder="Paid to, or what for"></label><p class="err" role="alert"></p><button class="btn main">Add expense</button></form>
         ${cats.length ? `<table class="grid ex">${cats.map(({ c, l }) => l.length === 1 ? `<tbody><tr class="ch one"><th>${esc(c)}<small>${dt(l[0].d, { day: 'numeric', month: 'short' })}${l[0].note ? `, ${esc(l[0].note)}` : ''}</small></th><td>${rs(l[0].amt)}</td><td class="noprint"><button class="lnk dim" data-a="delexp" data-id="${l[0].id}" aria-label="Remove ${esc(c)} ${rs(l[0].amt)}">Remove</button></td></tr></tbody>` : `<tbody><tr class="ch"><th>${esc(c)}</th><td>${rs(BO.sum(l, e => e.amt))}</td><td></td></tr>${l.map(e => `<tr><td>${dt(e.d, { day: 'numeric', month: 'short' })}${e.note ? `, ${esc(e.note)}` : ''}</td><td>${rs(e.amt)}</td><td class="noprint"><button class="lnk dim" data-a="delexp" data-id="${e.id}" aria-label="Remove ${esc(c)} ${rs(e.amt)}">Remove</button></td></tr>`).join('')}</tbody>`).join('')}<tfoot><tr><th>All expenses</th><td>${rs(m.spent)}</td><td></td></tr></tfoot></table>` : `<p class="hint">No expenses for ${monthName(k)} yet. Add rent, electricity, salaries and the stock you bought.</p>`}</div>
       <div><h2 class="first">Where sales came from</h2><table class="grid"><tbody><tr><td>Table time</td><td>${rs(m.time)}</td></tr><tr><td>Snacks and other</td><td>${rs(m.snack)}</td></tr>${m.less ? `<tr><td>Less (discounts)</td><td>−${rs(m.less)}</td></tr>` : ''}</tbody><tfoot><tr><th>Sales, ${many(m.n, 'bill')}</th><td>${rs(m.total)}</td></tr></tfoot></table>
         <h2>How it was paid</h2><table class="grid"><tbody><tr><td>Cash</td><td>${rs(m.cash)}</td></tr><tr><td>UPI</td><td>${rs(m.upi)}</td></tr><tr><td>Not paid yet</td><td>${rs(m.due)}</td></tr></tbody></table>
         <h2>Table time by table</h2><ul class="tbars">${m.tables.map(t => `<li>${ball(t.t, 's')}<span class="track"><i style="width:${(t.time / tmax * 100).toFixed(1)}%"></i></span><b>${rs(t.time)}</b><small>${many(t.frames, 'frame')}, ${dur(t.mins)}</small></li>`).join('')}</ul></div></div>
       <h2>Sales day by day</h2>${chart(m)}
       ${m.log.length ? `<h2>Cancelled tables and deleted bills</h2><table class="grid"><tbody>${m.log.map(l => `<tr><td>${date(BO.dayOf(l.t))}, ${clock(l.t)}. ${esc(l.text)}</td><td>${rs(l.amt)}</td></tr>`).join('')}</tbody></table>` : ''}
-      <div class="row noprint foot"><button class="btn" data-a="csv">Download for Excel</button><button class="btn" data-a="print">Print this page</button><button class="btn" data-a="backup">Save a backup</button></div><p class="hint noprint">${BO.S.backupAt ? `Last backup: ${date(BO.ymd(new Date(BO.S.backupAt)))}. ` : 'No backup saved yet. '}${days > 7 ? 'All bills live only on this device, so save one every week and keep it somewhere else.' : ''}</p>`;
+      <div class="row noprint foot"><button class="btn" data-a="csv">Download for Excel</button><button class="btn" data-a="print">Print this page</button><button class="btn" data-a="backup">Save a backup</button></div><p class="hint noprint">${BO.S.backupAt ? `Last backup: ${date(BO.ymd(new Date(BO.S.backupAt)))}. ` : 'No backup saved yet. '}${days > 7 ? '' + (Link.info().role ? 'Your phone and the counter each hold a copy, and a backup file is a third.' : 'All bills live only on this device, so save one every week and keep it somewhere else.') + '' : ''}</p>`;
   }
   function vSettings() {
+    if (PH) return `${ownerHead('s')}<h1>Settings</h1><div class="cols"><div>${vPhone()}</div><div><h2 class="first">Rates now</h2><table class="grid"><tbody>${BO.TABLES.map(t => `<tr><td>Table ${t}</td><td>${rateText(t)}</td></tr>`).join('')}</tbody></table></div></div>`;
     const s = BO.S.set, time = perTime();
     return `${ownerHead('s')}<h1>Rates and settings</h1><div class="cols"><div><h2 class="first">Table rate</h2><fieldset class="seg"><legend>How do you charge?</legend><label><input type="radio" name="mode" value="time" data-c="mode" ${time ? 'checked' : ''}><span>By time</span></label><label><input type="radio" name="mode" value="frame" data-c="mode" ${time ? '' : 'checked'}><span>Fixed per frame</span></label></fieldset>
       <ul class="rates">${BO.TABLES.map(t => `<li>${ball(t, 's')}<span class="n">Table ${t}</span><label class="rs"><span class="vh">Rate for table ${t}</span><input type="number" inputmode="numeric" min="1" step="1" value="${time ? s.rate[t].h : s.rate[t].f}" data-c="rate" data-t="${t}" id="rate${t}"></label><small id="per${t}">${time ? `an hour, ${perMin(s.rate[t].h)} a minute` : 'a frame'}</small></li>`).join('')}</ul><div class="row"><button class="btn" data-a="samerate">Use table 1's rate for all</button>${s.rateOk ? '' : '<button class="btn main" data-a="rateok">These rates are right</button>'}</div><p class="hint">A new rate counts for frames that end from now on. Old bills do not change.</p>
       <h2>Snacks and prices</h2><ul class="rates">${s.items.map((i, j) => `<li><span class="n">${esc(i.n)}</span><label class="rs"><span class="vh">Price of ${esc(i.n)}</span><input type="number" inputmode="numeric" min="0" step="1" value="${i.p || ''}" data-c="ip" data-i="${j}"></label><button class="lnk dim" data-a="delitem" data-i="${j}" aria-label="Remove ${esc(i.n)}">Remove</button></li>`).join('')}</ul><form class="add" data-f="item" novalidate><label class="fl">New item<input name="n" maxlength="40" autocomplete="off"></label><label class="fl">Price<span class="rs"><input name="p" type="number" inputmode="numeric" min="0"></span></label><button class="btn">Add item</button></form></div>
-      <div><h2 class="first">On the bill</h2><label class="fl">Club name<input value="${esc(s.name)}" maxlength="50" data-c="set" data-k="name"></label><div class="two"><label class="fl">Place<input value="${esc(s.place)}" maxlength="60" data-c="set" data-k="place"></label><label class="fl">Club phone<input value="${esc(s.phone)}" type="tel" maxlength="20" data-c="set" data-k="phone"></label></div>
+      <div>${vPhone()}<h2>On the bill</h2><label class="fl">Club name<input value="${esc(s.name)}" maxlength="50" data-c="set" data-k="name"></label><div class="two"><label class="fl">Place<input value="${esc(s.place)}" maxlength="60" data-c="set" data-k="place"></label><label class="fl">Club phone<input value="${esc(s.phone)}" type="tel" maxlength="20" data-c="set" data-k="phone"></label></div>
       <h2>Your day ends at</h2><label class="fl half"><span class="vh">Day ends at</span><select data-c="dayend">${[0, 1, 2, 3, 4, 5, 6].map(h => `<option value="${h}" ${h === s.dayEnd ? 'selected' : ''}>${h ? h + ' AM' : '12 midnight'}</option>`).join('')}</select></label><p class="hint">Bills made after midnight and before this time count in the evening before.</p>
       <h2>Owner PIN</h2><div class="row"><button class="btn" data-a="newpin" ${BO.DEMO ? 'disabled' : ''}>Change PIN</button></div>
-      <h2>Backup</h2><p class="hint">All bills live only on this device. Save a backup every week and send it to yourself.</p><div class="row"><button class="btn" data-a="backup">Save a backup</button><button class="btn" data-a="restore">Open a backup</button><input type="file" id="file" accept=".json,application/json" hidden></div>
+      <h2>Backup</h2><p class="hint">${Link.info().role ? 'The counter and your phone each hold a copy. ' : 'All bills live only on this device. '}Save a backup every week and send it to yourself.</p><div class="row"><button class="btn" data-a="backup">Save a backup</button><button class="btn" data-a="restore">Open a backup</button><input type="file" id="file" accept=".json,application/json" hidden></div>
       <h2>Start clean</h2><p class="hint">Removes every bill, expense and open table. Rates and snacks stay. Use it once after practising.</p><div class="row"><button class="btn bad" data-a="wipe">Erase all bills</button></div></div></div>`;
   }
   const perMin = h => `₹${(h / 60).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
   /* ---------- drawing ---------- */
-  function render() {
+  const fkey = e => e.id || [e.form?.dataset.f, e.name, e.dataset.c, e.dataset.t, e.dataset.id, e.dataset.i, e.dataset.k].join('/');
+  function render(keep) {
     const r = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean), t = Number(r[1]), key = r.join('/'), same = key === ui.route;
     if (!same) { ui.snack = null; ui.route = key; if (r[2] === 'bill') ui.pay = 'cash'; if (r[0] !== 'owner' && !BO.DEMO) { ui.owner = false; ui.code = ''; } if (r[0] !== 'bills' && r[0] !== 'bill') ui.day = ''; }
-    const id = document.activeElement?.id, y = scrollY, app = $('#app');
+    const id = document.activeElement?.id, y = scrollY, app = $('#app'), at = document.activeElement, atKey = keep === true && app.contains(at) && at.matches('input,select') ? fkey(at) : '';
+    const typed = keep === true && same ? $$('input:not([type=radio]):not([type=file]),select', app).filter(e => e === at || (e.form?.dataset.f && e.value !== (e.tagName === 'SELECT' ? ([...e.options].find(o => o.defaultSelected) || e.options[0])?.value : e.defaultValue))).map(e => [fkey(e), e.value]) : [];
     const okT = r[0] === 't' && BO.TABLES.includes(t), page = r[0] === 'bills' || r[0] === 'bill' ? 'bills' : r[0] === 'owner' ? 'owner' : 'tables';
-    app.innerHTML = okT ? (r[2] === 'bill' ? vBill(t) : vTable(t)) : r[0] === 'bills' ? vBills() : r[0] === 'bill' ? vSaved(t) : r[0] === 'owner' ? (!ui.owner ? vLock() : r[1] === 'settings' ? vSettings() : vMonth()) : vTables();
+    app.innerHTML = PH && !Link.info().seen && r[0] !== 'join' ? wait() : r[0] === 'join' ? vJoin(r[1]) : okT ? (r[2] === 'bill' ? vBill(t) : vTable(t)) : r[0] === 'bills' ? vBills() : r[0] === 'bill' ? vSaved(t) : r[0] === 'owner' ? (!ui.owner ? vLock() : r[1] === 'settings' ? vSettings() : vMonth()) : vTables();
     document.body.dataset.page = okT ? (r[2] === 'bill' ? 'bill' : BO.S.live[t] ? 'table' : 'free') : r[0] === 'bill' ? 'bill' : page;
     $$('#nav a').forEach(a => a.dataset.p === page ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-    document.title = `${okT ? `Table ${t}` : { tables: 'Tables', bills: 'Bills', owner: 'Owner' }[page]} | ${BO.S.set.name}`;
+    status(); document.title = `${okT ? `Table ${t}` : { tables: 'Tables', bills: 'Bills', owner: 'Owner' }[page]} | ${BO.S.set.name}`;
+    for (const [k, v] of typed) { const e = $$('input,select', app).find(e => fkey(e) === k); if (e) e.value = v; }
+    if (atKey) $$('input,select', app).find(e => fkey(e) === atKey)?.focus({ preventScroll: true });
     if (same) { scrollTo(0, y); if (id) document.getElementById(id)?.focus({ preventScroll: true }); } else scrollTo(0, 0);
   }
   function tick() {
-    const now = Date.now();
+    const now = BO.now();
     $$('[data-clk]').forEach(e => { e.textContent = run(now - e.dataset.clk); });
     const put = (q, f) => $$(q).forEach(e => { const v = f(Number(Object.values(e.dataset)[0])); if (e.textContent !== v) e.textContent = v; });
     put('[data-sum]', t => rs(BO.totals(t, now).sum)); put('[data-time]', t => rs(BO.totals(t, now).time));
@@ -225,6 +252,11 @@
   /* ---------- what the buttons do ---------- */
   const shownBill = () => { const r = ui.route.split('/'); return r[0] === 't' ? draft(Number(r[1])) : BO.bill(Number(r[1])); };
   const A = {
+    link: async () => { await Link.make(); ui.qr = true; render(); }, qr: () => { ui.qr = !ui.qr; render(); },
+    copylink: async () => { try { await navigator.clipboard.writeText(Link.url()); toast('Link copied. Send it only to your own phone'); } catch (e) { await ask({ title: 'Copy this link', body: `<input readonly value="${esc(Link.url())}" autofocus>`, ok: 'Done', cancel: '' }); } },
+    cut: async () => { if (!await ask({ title: 'Disconnect all phones?', body: '<p>They stop getting news from this counter. To connect again, scan a new code.</p>', ok: 'Disconnect', danger: 1 })) return; await Link.cut(); ui.qr = false; render(); toast('All phones are disconnected'); },
+    join: d => { if (!KEY.test(d.k)) { toast('This link is not complete. Scan the code again'); return; } Link.join(d.k); },
+    leave: async () => { if (await ask({ title: 'Disconnect this phone?', body: '<p>The copy on this phone is removed. Nothing changes on the counter.</p>', ok: 'Disconnect', danger: 1 })) Link.leave(); },
     undo: () => { const u = lastUndo; if (!u) return; BO.undo(u); $('#toast').classList.remove('on'); lastUndo = null; const r = ui.route.split('/'); if (r[0] === 'bill' && !BO.bill(Number(r[1]))) { const L = BO.TABLES.find(t => BO.S.live[t]?.no === Number(r[1])); location.hash = L ? `#/t/${L}` : '#/bills'; } else render(); },
     start: d => { const t = Number(d.t), n = (BO.S.live[t]?.frames.length || 0) + 1; did(BO.start(t), `Table ${t}: frame ${n} started`); },
     end: d => { const t = Number(d.t), n = BO.S.live[t].frames.length; did(BO.end(t), `Table ${t}: frame ${n} ended at ${clock(Date.now())}`); },
@@ -251,23 +283,24 @@
     month: d => { const k = BO.shiftMonth(ui.month || BO.today().slice(0, 7), Number(d.d)); if (k <= BO.today().slice(0, 7)) { ui.month = k; render(); } },
     lock: () => { ui.owner = false; ui.code = ''; location.hash = '#/'; },
     codeok: () => { ui.code = ''; render(); },
-    forgot: async () => { const v = await ask({ title: 'Open with your code', body: `<p>Type the 6-digit code you wrote down when you made the PIN. You will then choose a new PIN.</p><label class="fl">Code<input name="c" inputmode="numeric" maxlength="6" autocomplete="off" autofocus></label>`, ok: 'Check', check: v => Date.now() < ui.lockTill ? pinCheck('') : BO.recOk(v.c.trim()) ? '' : (pinCheck(''), 'That code is not right.') }); if (v) { BO.act(s => { s.set.pin = ''; }); render(); } },
+    forgot: async () => { const v = await ask({ title: 'Open with your code', body: `<p>Type the 6-digit code you wrote down when you made the PIN. ${PH ? '' : ' You will then choose a new PIN.'}</p><label class="fl">Code<input name="c" inputmode="numeric" maxlength="6" autocomplete="off" autofocus></label>`, ok: 'Check', check: v => Date.now() < ui.lockTill ? pinCheck('') : BO.recOk(v.c.trim()) ? '' : (pinCheck(''), 'That code is not right.') }); if (!v) return; if (PH) ui.owner = true; else BO.act(s => { s.set.pin = ''; }); render(); },
     newpin: async () => { const v = await ask({ title: 'Change PIN', body: pinBox('pin', 'New PIN') + pinBox('pin2', 'Same PIN again'), ok: 'Save', check: pinRule }); if (v) { ui.code = BO.setPin(v.pin); render(); scrollTo(0, 0); } },
-    delexp: d => { const e = BO.S.exp.find(x => x.id === Number(d.id)); did(BO.act(s => { s.exp = s.exp.filter(x => x.id !== e.id); }), `${e.cat} ${rs(e.amt)} removed`); },
+    delexp: d => { const e = BO.S.exp.find(x => x.id === d.id); did(BO.delExp(e.id), `${e.cat} ${rs(e.amt)} removed`); },
     samerate: () => did(BO.act(s => { for (const t of BO.TABLES) s.set.rate[t] = { ...s.set.rate[1] }; s.set.rateOk = true; }), 'All tables have the same rate'),
     rateok: () => did(BO.act(s => { s.set.rateOk = true; }), 'Rates saved'),
     delitem: d => { const i = BO.S.set.items[Number(d.i)]; did(BO.act(s => { s.set.items.splice(Number(d.i), 1); }), `${i.n} removed`); },
     csv, backup: () => { backup(); render(); toast('Backup saved in your downloads'); },
     restore: () => $('#file').click(),
-    wipe: async () => { if (!await ask({ title: 'Erase all bills?', body: `<p>${many(BO.list().length, 'bill')}, ${many(BO.S.exp.length, 'expense')} and every open table will be gone. This cannot be undone. A backup file is saved first.</p>`, ok: 'Erase all bills', danger: 1 })) return; if (BO.list().length || BO.S.exp.length) backup(); const s = BO.fresh(); s.set = structuredClone(BO.S.set); await BO.replace(s, []); render(); toast('All bills are erased. Bill numbers start from 1'); },
+    wipe: async () => { if (!await ask({ title: 'Erase all bills?', body: `<p>${many(BO.list().length, 'bill')}, ${many(BO.exp.length, 'expense')} and every open table will be gone. This cannot be undone. A backup file is saved first.</p>`, ok: 'Erase all bills', danger: 1 })) return; if (BO.list().length || BO.exp.length) backup(); const s = BO.fresh(); s.set = structuredClone(BO.S.set); await BO.replace(s, []); render(); toast('All bills are erased. Bill numbers start from 1'); },
   };
-  const pinRule = v => !/^\d{4}$/.test(v.pin) ? 'Use 4 numbers.' : v.pin !== v.pin2 ? 'The two PINs are different.' : '';
+  const KEY = /^[\w-]{24}$/, pinRule = v => !/^\d{4}$/.test(v.pin) ? 'Use 4 numbers.' : v.pin !== v.pin2 ? 'The two PINs are different.' : '';
   const F = {
+    join: v => { const k = v.k.trim().split('/').pop(); if (!KEY.test(k)) return 'This is not the whole link. Copy it again on the counter.'; Link.join(k); },
     snack: (v, f) => { const n = ui.snack.other ? v.n.trim() : ui.snack.n, p = int(v.p); if (!n) return 'Write what it is.'; if (v.p === '' || Number.isNaN(p)) return 'Write the price.'; const q = ui.snack.q; ui.snack = null; did(BO.addItem(Number(f.dataset.t), n, p, q), `${n} added, ${rs(p * q)}`); },
     close: (v, f) => { const t = Number(f.dataset.t); if (v.pay === 'due' && !BO.S.live[t].name.trim()) { $('#bname').focus(); return 'Write the customer name, so you know who has to pay.'; } const r = BO.closeBill(t, v.pay); location.replace(`#/bill/${r.out.no}`); toast(`Bill saved. Table ${t} is free`, r.undo); },
     newpin: v => { const bad = pinRule(v); if (bad) return bad; ui.owner = true; ui.code = BO.setPin(v.pin); render(); },
     unlock: v => { const bad = pinCheck(v.pin); if (bad) { $('[name=pin]').value = ''; return bad; } ui.owner = true; render(); },
-    exp: v => { const a = int(v.amt); if (!a) return 'Write the amount.'; if (!/^\d{4}-\d\d-\d\d$/.test(v.d)) return 'Choose the date.'; ui.cat = v.cat; did(BO.act(s => { s.exp.push({ id: s.xseq++, d: v.d, cat: v.cat, amt: a, note: v.note.trim() }); }), `${v.cat} ${rs(a)} added`); if (!v.d.startsWith(ui.month || BO.today().slice(0, 7))) toast(`Added to ${monthName(v.d.slice(0, 7))}`); $('#xamt').focus({ preventScroll: true }); },
+    exp: v => { const a = int(v.amt); if (!a) return 'Write the amount.'; if (!/^\d{4}-\d\d-\d\d$/.test(v.d)) return 'Choose the date.'; ui.cat = v.cat; did(BO.addExp({ d: v.d, cat: v.cat, amt: a, note: v.note.trim() }), `${v.cat} ${rs(a)} added`); if (!v.d.startsWith(ui.month || BO.today().slice(0, 7))) toast(`Added to ${monthName(v.d.slice(0, 7))}`); $('#xamt').focus({ preventScroll: true }); },
     item: v => { const n = v.n.trim(), p = v.p === '' ? 0 : int(v.p); if (!n) { toast('Write the item name'); return; } if (BO.S.set.items.some(i => i.n.toLowerCase() === n.toLowerCase())) { toast(`${n} is already there`); return; } did(BO.act(s => { s.set.items.push({ n, p: p || 0 }); }), `${n} added`); },
   };
   const quiet = fn => { BO.act(fn); lastUndo = null; $('#toast').classList.remove('on'); };
@@ -311,16 +344,16 @@
     const [a, b, n] = c.dataset.tip.split('|'), r = $('.hit', c).getBoundingClientRect(), w = box.parentElement.getBoundingClientRect(); box.innerHTML = `<b>${esc(b)}</b>${esc(a)}, ${esc(n)}`; box.hidden = false;
     box.style.left = `${Math.min(w.width - box.offsetWidth, Math.max(0, r.left - w.left + r.width / 2 - box.offsetWidth / 2))}px`;
   }
-  addEventListener('hashchange', render); document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+  addEventListener('hashchange', () => render()); document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
   function head() { $('#club').textContent = BO.S.set.name; $('#place').textContent = BO.S.set.place; }
 
   /* ---------- start ---------- */
   (async () => {
     try { const had = await BO.load(); if (BO.DEMO && !had) await window.demoFill(BO); }
     catch (e) { console.error(e); $('#app').innerHTML = '<div class="lock"><h1>This browser cannot save bills</h1><p>Open this page in normal Chrome or Edge, not in a private window.</p></div>'; return; }
-    BO.on(w => { if (w === 'other') { head(); if (!$('#dlg').open) render(); } else toast('Not saved. This device may be full. Save a backup now.'); });
+    BO.on(w => { if (w === 'saved') return; if (w === 'link') { status(); const e = $('#lstate'); if (e) e.textContent = phones(Link.info()); if (PH && !Link.info().seen !== !!$('#wait')) render(true); return; } if (w === 'other') { head(); if (!$('#dlg').open) render(true); } else toast('Not saved. This device may be full. Save a backup now.'); });
     if (BO.DEMO) { document.body.classList.add('demo'); $$('#nav a').forEach(a => a.href = a.getAttribute('href')); }
-    head(); render(); setInterval(tick, 1000); navigator.storage?.persist?.();
+    if (PH) document.body.classList.add('phone'); await Link.start().catch(e => console.error(e)); head(); render(); setInterval(tick, 1000); navigator.storage?.persist?.();
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   })();
 })();

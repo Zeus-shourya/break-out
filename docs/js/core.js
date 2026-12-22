@@ -5,7 +5,9 @@ const BO = (() => {
   const TABLES = [1, 2, 3, 4, 5];
   const CATS = ['Rent', 'Electricity', 'Staff salary', 'Snacks stock', 'Cigarettes stock', 'Table repair', 'Cloth and chalk', 'Internet', 'Other'];
   const DEMO = new URLSearchParams(location.search).has('demo');
-  const DB = DEMO ? 'break-out-demo' : 'break-out';
+  /* The counter is in charge. The owner's own phone keeps a copy in a separate store: it can look at everything and enter expenses. */
+  const ROLE = 'break-out-role', PHONE = !DEMO && (() => { try { return localStorage.getItem(ROLE) === 'phone'; } catch (e) { return false; } })();
+  const DB = DEMO ? 'break-out-demo' : PHONE ? 'break-out-phone' : 'break-out';
   const MIN = 60000;
 
   const fresh = () => ({
@@ -16,12 +18,16 @@ const BO = (() => {
       items: ['Chips', 'Kurkure', 'Cigarette', 'Cold drink', 'Water', 'Tea'].map(n => ({ n, p: 0 })),
       pin: '', rec: '',
     },
-    live: {}, exp: [], log: [], backupAt: 0,
+    live: {}, exp: [], log: [], backupAt: 0, epoch: 0,
   });
 
   let S = fresh(), bills = new Map(), db = null, touched = null, before = null;
   const bus = 'BroadcastChannel' in window ? new BroadcastChannel(DB) : null;
-  const listeners = [];
+  const listeners = [], tell = w => listeners.forEach(f => f(w));
+  /* a phone shows the counter's time, also when one of the two clocks is wrong */
+  let skew = 0; const now = () => Date.now() + skew;
+  const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => (b % 36).toString(36)).join('') + Date.now().toString(36).slice(-4);
+  const tidy = core => { core.epoch ||= 0; for (const e of core.exp) { if (typeof e.id === 'number') e.id = 'c' + e.id; e.u ||= 1; } return core; };
 
   /* ---------- storage ---------- */
   const open = () => new Promise((ok, no) => {
@@ -33,7 +39,7 @@ const BO = (() => {
   async function load() {
     db ||= await open();
     const [core, list] = await Promise.all([all('kv', 'core'), all('bills')]);
-    if (core) S = core;
+    if (core) S = tidy(core);
     bills = new Map(list.map(b => [b.no, b]));
     return !!core;
   }
@@ -43,17 +49,19 @@ const BO = (() => {
       tx.objectStore('kv').put(S, 'core');
       const st = tx.objectStore('bills');
       for (const n of nos) bills.has(n) ? st.put(bills.get(n)) : st.delete(n);
-      tx.oncomplete = () => { bus?.postMessage(1); ok(); };
+      tx.oncomplete = () => { bus?.postMessage(1); tell('saved'); ok(); };
       tx.onerror = tx.onabort = () => no(tx.error);
-    }).catch(e => { console.error(e); listeners.forEach(f => f('unsaved')); });
+    }).catch(e => { console.error(e); tell('unsaved'); });
   }
-  if (bus) bus.onmessage = async () => { await load(); listeners.forEach(f => f('other')); };
+  if (bus) bus.onmessage = async () => { await load(); tell('other'); tell('saved'); };
+  const kv = { get: k => all('kv', k), set: (k, v) => new Promise((ok, no) => { const tx = db.transaction('kv', 'readwrite'); v === null ? tx.objectStore('kv').delete(k) : tx.objectStore('kv').put(v, k); tx.oncomplete = () => ok(); tx.onerror = () => no(tx.error); }) };
 
   /* Every change goes through act(), so each one can be undone once. */
   function act(fn) {
     before = structuredClone(S); touched = new Map();
-    const out = fn(S);
-    const undo = { core: before, bills: touched };
+    const out = fn(S), was = new Map(before.exp.map(e => [e.id, e]));
+    const exp = S.exp.filter(e => JSON.stringify(e) !== JSON.stringify(was.get(e.id))).map(e => [e.id, was.get(e.id) || null]);
+    const undo = { core: before, bills: touched, exp };
     save([...touched.keys()]);
     return { out, undo };
   }
@@ -61,7 +69,9 @@ const BO = (() => {
   const putBill = b => { touch(b.no); bills.set(b.no, b); };
   const delBill = no => { touch(no); bills.delete(no); };
   function undo(u) {
-    S = u.core;
+    /* expenses may have come from the owner's phone in between, so only the ones this step changed go back */
+    const exp = S.exp.map(e => { const x = u.exp.find(y => y[0] === e.id); return !x ? e : x[1] ? { ...x[1], u: now() } : { ...e, del: 1, u: now() }; });
+    if (!PHONE) S = u.core; S.exp = exp;
     for (const [no, b] of u.bills) b ? bills.set(no, b) : bills.delete(no);
     return save([...u.bills.keys()]);
   }
@@ -71,7 +81,7 @@ const BO = (() => {
   const ymd = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
   /* The club day: bills made after midnight belong to the evening before, until dayEnd. */
   const dayOf = ts => ymd(new Date(ts - S.set.dayEnd * 3600000));
-  const today = () => dayOf(Date.now());
+  const today = () => dayOf(now());
   const shiftDay = (k, n) => { const [y, m, d] = k.split('-').map(Number); return ymd(new Date(y, m - 1, d + n)); };
   const shiftMonth = (k, n) => { const [y, m] = k.split('-').map(Number); return ymd(new Date(y, m - 1 + n, 1)).slice(0, 7); };
   const daysIn = k => { const [y, m] = k.split('-').map(Number); return new Date(y, m, 0).getDate(); };
@@ -79,10 +89,10 @@ const BO = (() => {
   /* ---------- frames and money ---------- */
   const running = L => { const f = L && L.frames[L.frames.length - 1]; return f && !f.e ? f : null; };
   /* Minutes are counted on the wall clock, so 8:00 to 8:42 on the bill is always 42 minutes. */
-  const mins = (f, now = Date.now()) => Math.max(1, Math.floor((f.e || now) / MIN) - Math.floor(f.s / MIN));
+  const mins = (f, at = now()) => Math.max(1, Math.floor((f.e || at) / MIN) - Math.floor(f.s / MIN));
   const price = (mode, rate, m) => mode === 'frame' ? rate : Math.round(rate * m / 60);
   const rateFor = t => S.set.mode === 'frame' ? S.set.rate[t].f : S.set.rate[t].h;
-  const amt = (f, t, now) => f.e ? f.amt : price(S.set.mode, rateFor(t), mins(f, now));
+  const amt = (f, t, at) => f.e ? f.amt : price(S.set.mode, rateFor(t), mins(f, at));
   function totals(t, now) {
     const L = S.live[t]; if (!L) return { time: 0, snack: 0, sum: 0, mins: 0 };
     const time = L.frames.reduce((a, f) => a + amt(f, t, now), 0), snack = L.items.reduce((a, i) => a + i.p * i.q, 0);
@@ -137,7 +147,7 @@ const BO = (() => {
     return { ...split(bs), bills: bs, old };
   }
   function month(k) {
-    const bs = list().filter(b => dayOf(b.at).startsWith(k)), exp = S.exp.filter(e => e.d.startsWith(k));
+    const bs = list().filter(b => dayOf(b.at).startsWith(k)), exp = S.exp.filter(e => !e.del && e.d.startsWith(k));
     const x = split(bs), spent = sum(exp, e => e.amt);
     const days = Array.from({ length: daysIn(k) }, (_, i) => { const d = `${k}-${p2(i + 1)}`; return { d, sales: 0, n: 0, spent: sum(exp.filter(e => e.d === d), e => e.amt) }; });
     for (const b of bs) { const d = days[Number(dayOf(b.at).slice(8)) - 1]; d.sales += b.total; d.n++; }
@@ -151,11 +161,37 @@ const BO = (() => {
   const setPin = pin => { const code = String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000); act(s => { s.set.pin = hash(pin); s.set.rec = hash(code); }); return code; };
   const pinOk = v => hash(v) === S.set.pin, recOk = v => hash(v) === S.set.rec;
 
+  const addExp = e => act(s => { s.exp.push({ id: uid(), u: now(), ...e }); });
+  const delExp = id => act(s => { const e = s.exp.find(x => x.id === id); s.exp[s.exp.indexOf(e)] = { ...e, del: 1, u: now() }; });
+
+  /* ---------- what the counter and the owner's phone compare (js/link.js carries it) ---------- */
+  function fnv(s) { let a = 2166136261, b = 5381; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = Math.imul(b, 33) ^ c; } return (a >>> 0).toString(36) + (b >>> 0).toString(36).slice(-3); }
+  function byDay() { const m = new Map(); for (const b of list()) { const d = dayOf(b.at); m.has(d) ? m.get(d).push(b) : m.set(d, [b]); } return m; }
+  const dayHash = bs => fnv([...bs].sort((a, b) => a.no - b.no).map(b => [b.no, b.t, b.at, b.total, b.pay, b.paidAt, b.name, b.phone].join('|')).join('\n'));
+  const digest = () => Object.fromEntries([...byDay()].map(([d, bs]) => [d, dayHash(bs)]));
+  const expHash = () => fnv(S.exp.filter(e => e.u > S.epoch).map(e => e.id + e.u + (e.del || '')).sort().join());
+  /* two lists of expenses become one: the later change of each entry wins, and entries from before a clean start are dropped */
+  function mergeExp(list, epoch = 0) {
+    const m = new Map(S.exp.map(e => [e.id, e])); let changed = false; if (epoch > S.epoch) { S.epoch = epoch; changed = true; }
+    for (const e of list) { const o = m.get(e.id); if (e.u > S.epoch && (!o || e.u > o.u || (e.u === o.u && (e.del || 0) > (o.del || 0)))) { m.set(e.id, e); changed = true; } }
+    const old = now() - 100 * 864e5; if (changed) { S.exp = [...m.values()].filter(e => e.u > S.epoch && !(e.del && e.u < old)); save(); } return changed;
+  }
+  /* on the phone only: take over the counter's picture */
+  async function takeCore(core, days) {
+    const exp = S.exp, epoch = core.epoch || 0; S = { ...fresh(), ...core, exp: exp.filter(e => e.u > epoch) };
+    const gone = []; for (const [d, bs] of byDay()) if (!days[d]) for (const b of bs) { bills.delete(b.no); gone.push(b.no); }
+    await save(gone);
+  }
+  async function takeDay(d, bs) {
+    const nos = new Set(bs.map(b => b.no)); for (const b of list()) if (dayOf(b.at) === d && !nos.has(b.no)) { bills.delete(b.no); nos.add(b.no); }
+    for (const b of bs) bills.set(b.no, b); await save([...nos]);
+  }
+
   /* ---------- backup ---------- */
   const backup = () => ({ app: 'break-out', at: Date.now(), core: S, bills: list() });
   function valid(d) { return d && d.app === 'break-out' && d.core?.v === 1 && d.core.set?.rate && Array.isArray(d.core.exp) && Array.isArray(d.bills) && d.bills.every(b => Number.isInteger(b.no) && Array.isArray(b.frames) && Array.isArray(b.items)); }
   async function replace(core, bs) {
-    S = core; bills = new Map(bs.map(b => [b.no, b]));
+    S = tidy(core); S.epoch = now(); S.exp = S.exp.filter(e => !e.del).map(e => ({ ...e, u: S.epoch + 1 })); bills = new Map(bs.map(b => [b.no, b]));
     await new Promise((ok, no) => { const tx = db.transaction('bills', 'readwrite'); tx.objectStore('bills').clear(); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
     await save([...bills.keys()]);
   }
@@ -163,6 +199,7 @@ const BO = (() => {
   return {
     TABLES, CATS, DEMO, MIN, fresh, load, save, act, undo, putBill, delBill, ymd, dayOf, today, shiftDay, shiftMonth, daysIn, running, mins, price, rateFor, amt, totals,
     start, end, addItem, billNo, closeBill, list, isDue, day, month, setPin, pinOk, recOk, backup, valid, replace, sum,
+    PHONE, ROLE, now, uid, kv, tell, addExp, delExp, byDay, dayHash, digest, expHash, mergeExp, takeCore, takeDay, setSkew: ms => { skew = Math.abs(ms) > 3000 ? ms : 0; }, get exp() { return S.exp.filter(e => !e.del); },
     get S() { return S; }, bill: no => bills.get(no), on: f => listeners.push(f),
   };
 })();

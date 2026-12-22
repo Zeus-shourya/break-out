@@ -14,13 +14,20 @@ Table clocks, snacks, bills and the owner's monthly accounts for five tables. Bu
 `?demo` is a sample club with made-up numbers and its own storage. It never touches the real bills.
 
 ## Good to know
-- Everything is saved in one browser on one device (IndexedDB `break-out`). A phone and a counter PC do not share data. The address counts too: the same page opened from a folder, from localhost and from a website are three separate stores.
+- Everything is saved in the counter's browser (IndexedDB `break-out`). The address counts too: the same page opened from a folder, from localhost and from a website are three separate stores.
 - Minutes are counted on the wall clock, so 8:00 to 8:42 is always 42 minutes. The least is 1 minute.
 - A running frame uses the current rate; an ended frame and an old bill keep theirs.
 - Sales count on the day the bill is made, also when it is paid later.
 - Cancelled tables and deleted bills are listed on the owner page. Deleting a bill needs the PIN.
 - The PIN keeps staff out of the owner page. It is not encryption. A forgotten PIN opens with the 6-digit code shown once when the PIN was made.
 - After changing files in `docs/`, raise `V` in `sw.js`.
+
+## The owner's phone
+Owner, Rates and settings, "Connect a phone" shows a QR code. The phone that opens it sees tables, bills and profit live and can enter expenses; tables, bills and rates are changed on the counter only.
+
+- `docs/js/link.js` carries it. Messages are sealed (AES-GCM) with a key that only the QR code holds, and travel over two free public MQTT services (EMQX and HiveMQ). They can be read by nobody in between, but there is no guarantee that a free service is always up. For a guarantee, run your own broker and change `RELAY`.
+- The phone keeps its own full copy (IndexedDB `break-out-phone`). With the counter off it shows the last picture, which the services hold for up to 8 days. Both sides compare day by day and fetch what is missing.
+- An expense entered while the counter is off reaches it when it is on again. "Disconnect all phones" throws the key away.
 
 ## Run
 `serve.ps1` serves `docs/` on port 4691.
