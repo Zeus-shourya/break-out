@@ -1,5 +1,5 @@
 /* Opens the system with no internet. Files come from the network first, so an update arrives the next time it is online. Bills are never stored here. */
-const V = 'break-out-3', CORE = ['./', 'index.html', 'css/app.css', 'js/core.js', 'js/demo.js', 'js/qr.js', 'js/link.js', 'js/app.js', 'fonts/anek-latin.woff2', 'fonts/anek-rupee.woff2', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'manifest.webmanifest'];
+const V = 'break-out-4', CORE = ['./', 'index.html', 'css/app.css', 'js/core.js', 'js/demo.js', 'js/qr.js', 'js/link.js', 'js/app.js', 'fonts/anek-latin.woff2', 'fonts/anek-rupee.woff2', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(CORE)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('break-out-') && x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

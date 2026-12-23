@@ -10,7 +10,14 @@ const BO = (() => {
   const DB = DEMO ? 'break-out-demo' : PHONE ? 'break-out-phone' : 'break-out';
   const MIN = 60000;
 
-  const fresh = () => ({
+  /* The club's menu board. A club that started before it was put in gets it once; after that the owner's own changes stay. */
+  const MENU = { Burger: 60, 'Cheese burger': 70, 'Plain Maggi': 60, 'Veg Maggi': 80, 'Egg Maggi': 100, Omelette: 80, 'Half fry': 80, 'Aloo patties': 25, 'Veg patties': 45, 'French fries': 60, 'Masala fries': 80, 'Peri peri fries': 80, 'Nimbu lemon': 25, Shake: 0 };
+  const withMenu = core => {
+    const set = core.set; if (set.menu) return core; set.menu = 1; set.items ||= [];
+    for (const [n, p] of Object.entries(MENU)) { const i = set.items.find(x => x.n.toLowerCase() === n.toLowerCase()); if (i) { i.g = 'food'; i.p ||= p; } else set.items.push({ n, p, g: 'food' }); }
+    return core;
+  };
+  const fresh = () => withMenu({
     v: 1, seq: 1, xseq: 1,
     set: {
       name: 'Break Out Snooker Club', place: 'Sonipat', phone: '',
@@ -27,7 +34,7 @@ const BO = (() => {
   /* a phone shows the counter's time, also when one of the two clocks is wrong */
   let skew = 0; const now = () => Date.now() + skew;
   const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => (b % 36).toString(36)).join('') + Date.now().toString(36).slice(-4);
-  const tidy = core => { core.epoch ||= 0; for (const e of core.exp) { if (typeof e.id === 'number') e.id = 'c' + e.id; e.u ||= 1; } return core; };
+  const tidy = core => { core.epoch ||= 0; for (const e of core.exp) { if (typeof e.id === 'number') e.id = 'c' + e.id; e.u ||= 1; } return withMenu(core); };
 
   /* ---------- storage ---------- */
   const open = () => new Promise((ok, no) => {
@@ -113,7 +120,8 @@ const BO = (() => {
       const L = s.live[t], same = L.items.find(i => i.n.toLowerCase() === n.toLowerCase() && i.p === p);
       if (same) same.q += q; else L.items.push({ id: s.xseq++, n, p, q });
       const known = s.set.items.find(i => i.n.toLowerCase() === n.toLowerCase());
-      if (known) known.p = p; else s.set.items.push({ n, p });
+      /* a snack remembers its last price; the menu board keeps its own, which is changed in the settings */
+      if (!known) s.set.items.push({ n, p }); else if (!known.g || !known.p) known.p = p;
     });
   }
   const billNo = t => { const L = S.live[t]; if (!L.no) act(s => { s.live[t].no = s.seq++; }); return S.live[t].no; };

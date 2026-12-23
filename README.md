@@ -5,11 +5,11 @@ Table clocks, snacks, bills and the owner's monthly accounts for five tables. Bu
 | Page | What it does |
 |---|---|
 | `#/` | Tables 1 to 5: start frame, end frame, final bill, today's sales |
-| `#/t/2` | One table: clock, frames (tap one to correct its time or amount), snacks with price |
+| `#/t/2` | One table: clock, frames (tap one to correct its time or amount), snacks with price, the club's food menu |
 | `#/t/2/bill` | Final bill: discount, cash / UPI / pay later, print, WhatsApp |
 | `#/bills` | Bills of any day, and money still to collect |
 | `#/owner` | Behind the owner's PIN: sales − expenses = profit for any month, Excel file, print on one sheet, backup |
-| `#/owner/settings` | Rates (by time or fixed per frame, each table its own), snack prices, club phone, day end, PIN, backup |
+| `#/owner/settings` | Rates (by time or fixed per frame, each table its own), snack and food menu prices, club phone, day end, PIN, backup |
 
 `?demo` is a sample club with made-up numbers and its own storage. It never touches the real bills.
 
@@ -20,6 +20,7 @@ Table clocks, snacks, bills and the owner's monthly accounts for five tables. Bu
 - Sales count on the day the bill is made, also when it is paid later.
 - Cancelled tables and deleted bills are listed on the owner page. Deleting a bill needs the PIN.
 - The PIN keeps staff out of the owner page. It is not encryption. A forgotten PIN opens with the 6-digit code shown once when the PIN was made.
+- A snack remembers the last price typed. The food menu keeps its own prices, which only the settings change. The menu board (`MENU` in `core.js`) is put in once; items the owner removes do not come back.
 - After changing files in `docs/`, raise `V` in `sw.js`.
 
 ## The owner's phone
