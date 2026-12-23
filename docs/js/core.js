@@ -113,31 +113,39 @@ const BO = (() => {
     const time = L.frames.reduce((a, f) => a + amt(f, t, now), 0), snack = L.items.reduce((a, i) => a + i.p * i.q, 0);
     return { time, snack, sum: time + snack, mins: L.frames.reduce((a, f) => a + mins(f, now), 0) };
   }
-  /* Two players at each table. A frame keeps the names it was played with (f.p) and who won it (f.w is 0 or 1), so a new player can take over in between. */
-  const tag = (p, i) => p?.[i] || `Player ${i + 1}`, wonBy = f => f.w === 0 || f.w === 1 ? tag(f.p, f.w) : '';
-  const wins = frames => { const m = new Map(); for (const f of frames) if (wonBy(f)) for (const i of [0, 1]) m.set(tag(f.p, i), (m.get(tag(f.p, i)) || 0) + (f.w === i ? 1 : 0)); return m; };
-  const nameOf = L => L.name || L.p.filter(Boolean).join(' and ');
+  /* The players at a table: two places, and more if needed (L.p). A frame keeps the names it was played with (f.p) and who won it (f.w, a place in f.p), so players can come and go in between. */
+  const tag = (p, i) => p?.[i] || `Player ${i + 1}`, wonBy = f => f.w >= 0 ? tag(f.p, f.w) : '', roster = L => L.p.filter((n, i) => n || i < 2);
+  const wins = frames => { const m = new Map(); for (const f of frames) if (wonBy(f)) f.p.forEach((_, i) => m.set(tag(f.p, i), (m.get(tag(f.p, i)) || 0) + (f.w === i ? 1 : 0))); return m; };
+  const nameOf = L => { const a = L.p.filter(Boolean); return L.name || [a.slice(0, -1).join(', '), ...a.slice(-1)].filter(Boolean).join(' and '); };
   const setWin = (t, i, w) => act(s => { const f = s.live[t].frames[i]; if (w === null) delete f.w; else f.w = w; });
-  const setPlayer = (t, i, n, old) => act(s => { const L = s.live[t], was = L.p[i]; L.p[i] = n; if (old) for (const f of L.frames) if (f.e && f.p[i] === was) f.p[i] = n; });
+  /* old: the same person, so the frames already played get the new name too. Someone added late can still be marked as the winner of those. */
+  const setPlayer = (t, i, n, old) => act(s => {
+    const L = s.live[t], was = L.p[i]; L.p[i] = n; if (!old || !n) return;
+    for (const f of L.frames) if (f.e && !f.p.includes(n)) { const k = was ? f.p.indexOf(was) : i < 2 && !f.p[i] ? i : i < 2 ? -1 : f.p.length; if (k >= 0) f.p[k] = n; }
+    if (was) for (const x of L.items) if (x.by === was) x.by = n;
+  });
+  const addPlace = t => act(s => { s.live[t].p.push(''); }), dropPlace = (t, i) => act(s => { s.live[t].p.splice(i, 1); });
   const start = (t, p, at = Date.now()) => act(s => {
     const L = s.live[t] ||= { opened: at, name: '', phone: '', less: 0, no: 0, p: p || ['', ''], frames: [], items: [] };
     if (!running(L)) L.frames.push({ s: at, e: 0 });
   });
-  const stop = (f, t, at) => { f.e = at; f.mode = S.set.mode; f.rate = rateFor(t); f.amt = price(f.mode, f.rate, mins(f)); f.own = false; f.p = [...S.live[t].p]; };
+  const stop = (f, t, at) => { f.e = at; f.mode = S.set.mode; f.rate = rateFor(t); f.amt = price(f.mode, f.rate, mins(f)); f.own = false; f.p = roster(S.live[t]); };
   const end = (t, again, at = Date.now()) => act(s => {
     const L = s.live[t], f = running(L); if (!f) return;
     stop(f, t, at); if (again) L.frames.push({ s: at, e: 0 });
   });
-  function addItem(t, n, p, q) {
+  /* by: the player who ordered it, empty for the whole table */
+  function addItem(t, n, p, q, by = '') {
     n = n.trim().slice(0, 40);
     return act(s => {
-      const L = s.live[t], same = L.items.find(i => i.n.toLowerCase() === n.toLowerCase() && i.p === p);
-      if (same) same.q += q; else L.items.push({ id: s.xseq++, n, p, q });
+      const L = s.live[t], same = L.items.find(i => i.n.toLowerCase() === n.toLowerCase() && i.p === p && (i.by || '') === by);
+      if (same) same.q += q; else L.items.push({ id: s.xseq++, n, p, q, ...(by && { by }) });
       const known = s.set.items.find(i => i.n.toLowerCase() === n.toLowerCase());
       /* a snack remembers its last price; the menu board keeps its own, which is changed in the settings */
       if (!known) s.set.items.push({ n, p }); else if (!known.g || !known.p) known.p = p;
     });
   }
+  const foodBy = items => { const m = new Map(); for (const i of items) m.set(i.by || '', (m.get(i.by || '') || 0) + i.p * i.q); return m; };
   const billNo = t => { const L = S.live[t]; if (!L.no) act(s => { s.live[t].no = s.seq++; }); return S.live[t].no; };
   function closeBill(t, pay) {
     return act(s => {
@@ -146,7 +154,7 @@ const BO = (() => {
       const b = {
         no: L.no, t, name: nameOf(L), phone: L.phone, at: now,
         frames: L.frames.map(f => ({ s: f.s, e: f.e, mins: mins(f), mode: f.mode, rate: f.rate, amt: f.amt, p: f.p, ...(wonBy(f) && { w: f.w }) })),
-        items: L.items.map(({ n, p, q }) => ({ n, p, q })),
+        items: L.items.map(({ n, p, q, by }) => ({ n, p, q, ...(by && { by }) })),
         time: x.time, snack: x.snack, less, total: x.sum - less, pay, paidAt: pay === 'due' ? 0 : now,
       };
       putBill(b); delete s.live[t]; return b;
@@ -220,7 +228,7 @@ const BO = (() => {
 
   return {
     TABLES, CATS, DEMO, MIN, fresh, load, save, act, undo, putBill, delBill, ymd, dayOf, today, shiftDay, shiftMonth, daysIn, running, mins, price, rateFor, amt, totals,
-    tag, wonBy, wins, nameOf, setWin, setPlayer, start, end, addItem, billNo, closeBill, list, isDue, day, month, setPin, pinOk, recOk, backup, valid, replace, sum,
+    tag, wonBy, wins, nameOf, setWin, setPlayer, addPlace, dropPlace, roster, foodBy, start, end, addItem, billNo, closeBill, list, isDue, day, month, setPin, pinOk, recOk, backup, valid, replace, sum,
     PHONE, ROLE, now, uid, kv, tell, addExp, delExp, byDay, dayHash, digest, expHash, mergeExp, takeCore, takeDay, setSkew: ms => { skew = Math.abs(ms) > 3000 ? ms : 0; }, get exp() { return S.exp.filter(e => !e.del); },
     get S() { return S; }, bill: no => bills.get(no), on: f => listeners.push(f),
   };
