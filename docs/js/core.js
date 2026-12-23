@@ -122,7 +122,7 @@ const BO = (() => {
   const setPlayer = (t, i, n, old) => act(s => {
     const L = s.live[t], was = L.p[i]; L.p[i] = n; if (!old || !n) return;
     for (const f of L.frames) if (f.e && !f.p.includes(n)) { const k = was ? f.p.indexOf(was) : i < 2 && !f.p[i] ? i : i < 2 ? -1 : f.p.length; if (k >= 0) f.p[k] = n; }
-    if (was) for (const x of L.items) if (x.by === was) x.by = n;
+    for (const x of L.items) if (x.by === (was || `Player ${i + 1}`)) x.by = n;
   });
   const addPlace = t => act(s => { s.live[t].p.push(''); }), dropPlace = (t, i) => act(s => { s.live[t].p.splice(i, 1); });
   const start = (t, p, at = Date.now()) => act(s => {
@@ -130,9 +130,9 @@ const BO = (() => {
     if (!running(L)) L.frames.push({ s: at, e: 0 });
   });
   const stop = (f, t, at) => { f.e = at; f.mode = S.set.mode; f.rate = rateFor(t); f.amt = price(f.mode, f.rate, mins(f)); f.own = false; f.p = roster(S.live[t]); };
-  const end = (t, again, at = Date.now()) => act(s => {
+  const end = (t, at = Date.now()) => act(s => {
     const L = s.live[t], f = running(L); if (!f) return;
-    stop(f, t, at); if (again) L.frames.push({ s: at, e: 0 });
+    stop(f, t, at);
   });
   /* by: the player who ordered it, empty for the whole table */
   function addItem(t, n, p, q, by = '') {
