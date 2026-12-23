@@ -47,13 +47,23 @@
   }
   const ownerOk = async why => BO.DEMO || ui.owner || !BO.S.set.pin || !!await ask({ title: 'Owner PIN', body: `<p>${esc(why)}</p>${pinBox('pin', 'PIN')}`, check: v => pinCheck(v.pin) });
 
+  /* ---------- two players, and who won ---------- */
+  const score = (L, i) => BO.wins(L.frames).get(BO.tag(L.p, i)) || 0, wonText = f => BO.wonBy(f) ? `${BO.wonBy(f)} won` : '', pick = (f, k) => BO.tag(f.p, k) + (f.w === k ? ' won' : '');
+  const versus = L => { const [a, b] = L.p; if (!a && !b) return esc(L.name); return BO.wins(L.frames).size ? `${esc(BO.tag(L.p, 0))} <b>${score(L, 0)}–${score(L, 1)}</b> ${esc(BO.tag(L.p, 1))}` : a && b ? `${esc(a)} v ${esc(b)}` : esc(a || b); };
+  const who = (t, i) => { const f = BO.S.live[t].frames[i]; return `<div class="won" role="group" aria-label="Who won frame ${i + 1}?">${[0, 1].map(k => `<button id="win${t}-${i}-${k}" data-a="win" data-t="${t}" data-i="${i}" data-w="${k}" aria-pressed="${f.w === k}">${esc(pick(f, k))}</button>`).join('')}</div>`; };
+  const tally = frames => [...BO.wins(frames)].map(([n, w]) => `${n} won ${w}`).join(', ');
+  const plInput = (i, t, v) => `<label><span class="vh">Name of player ${i + 1}</span><input id="pl${i}" value="${esc(v)}" placeholder="Player ${i + 1} name" maxlength="24" autocomplete="off" ${t ? `data-c="player" data-t="${t}" data-i="${i}"` : ''}></label>`;
+  const sameName = p => p[0] && p[0].toLowerCase() === p[1].toLowerCase();
+  /* new names go into the page without drawing it again, or the tap that left the name box would miss its button */
+  function relabel(t) { const L = BO.S.live[t]; $$('.won button').forEach(e => { e.textContent = pick(L.frames[e.dataset.i], Number(e.dataset.w)); }); $$('[data-won]').forEach(e => { e.textContent = wonText(L.frames[e.dataset.won]); }); $$('[data-sc]').forEach(e => { e.textContent = score(L, Number(e.dataset.sc)); }); }
+
   /* ---------- tables ---------- */
   function card(t) {
-    const L = BO.S.live[t], f = BO.running(L), x = BO.totals(t), n = L?.frames.length || 0;
+    const L = BO.S.live[t], f = BO.running(L), x = BO.totals(t), n = L?.frames.length || 0, vs = L && (versus(L) || (PH ? '' : '<u>Add names</u>')), last = L?.frames[n - 1];
     const top = `<a class="tap" href="#/t/${t}" aria-label="Open table ${t}"></a><div class="baulk">${ball(t)}</div>`;
     if (!L) return `<section class="tb off">${top}<div class="in"><h2>Table ${t}</h2><p class="st">Free</p><p class="sub">${rateText(t)}</p></div>${PH ? '' : `<div class="act"><button class="btn line" id="go${t}" data-a="start" data-t="${t}">Start frame</button></div>`}</section>`;
-    if (f) return `<section class="tb lit">${top}<div class="in"><h2>Table ${t}${L.name ? `<small>${esc(L.name)}</small>` : ''}</h2><p class="clk" data-clk="${f.s}">${run(BO.now() - f.s)}</p><p class="sub">Frame ${n}, <i>from </i>${clock(f.s)}</p></div><div class="act"><p class="amt" data-sum="${t}">${rs(x.sum)}</p>${PH ? '' : `<button class="btn main" id="go${t}" data-a="end" data-t="${t}">End frame</button>`}</div></section>`;
-    return `<section class="tb rest">${top}<div class="in"><h2>Table ${t}${L.name ? `<small>${esc(L.name)}</small>` : ''}</h2><p class="st">${n ? `Frame ${n} ended` : 'No frame yet'}</p><p class="sub">${n ? `${many(n, 'frame')}, ${dur(x.mins)}` : ''}</p></div><div class="act"><p class="amt">${rs(x.sum)}</p>${PH ? '' : `<button class="btn line" data-a="start" data-t="${t}">Frame ${n + 1}</button><a class="btn main" href="#/t/${t}/bill">Final bill</a>`}</div></section>`;
+    if (f) return `<section class="tb lit">${top}<div class="in"><h2>Table ${t}</h2><p class="vs">${vs}</p><p class="clk" data-clk="${f.s}">${run(BO.now() - f.s)}</p><p class="sub">Frame ${n}, <i>from </i>${clock(f.s)}</p></div><div class="act"><p class="amt" data-sum="${t}">${rs(x.sum)}</p>${PH ? '' : `<button class="btn main" id="go${t}" data-a="end" data-t="${t}">End frame</button>`}</div></section>`;
+    return `<section class="tb rest">${top}<div class="in"><h2>Table ${t}</h2><p class="vs">${vs}</p>${n && !PH && !BO.wonBy(last) ? `<p class="wq">Who won frame ${n}?</p>${who(t, n - 1)}` : `<p class="st">${n ? `Frame ${n} ended` : 'No frame yet'}</p><p class="sub">${n ? `${esc(wonText(last)) || many(n, 'frame')}, ${dur(x.mins)}` : ''}</p>`}</div><div class="act"><p class="amt">${rs(x.sum)}</p>${PH ? '' : `<button class="btn line" data-a="start" data-t="${t}">Frame ${n + 1}</button><a class="btn main" href="#/t/${t}/bill">Final bill</a>`}</div></section>`;
   }
   function vTables() {
     const d = BO.day(BO.today()), live = BO.TABLES.filter(t => BO.S.live[t]), r = BO.S.set.rate;
@@ -68,17 +78,17 @@
   function vTable(t) {
     const L = BO.S.live[t], f = BO.running(L), n = L?.frames.length || 0, x = BO.totals(t), last = L?.frames[n - 1];
     const head = `<div class="top">${back('#/', 'Tables')}<nav class="hop" aria-label="Go to table">${BO.TABLES.map(k => { const M = BO.S.live[k]; return `<a href="#/t/${k}" class="${k === t ? 'on' : ''}" ${k === t ? 'aria-current="page"' : ''} aria-label="Table ${k}${BO.running(M) ? ', playing' : M ? ', open' : ', free'}">${ball(k)}<i class="${BO.running(M) ? 'play' : M ? 'open' : ''}"></i></a>`; }).join('')}</nav></div>`;
-    if (!L) return `${head}<h1>Table ${t}</h1><div class="felt off"><p class="ft">This table is free</p><p class="sub">${rateText(t)}</p>${PH ? '' : `<div class="row"><button class="btn main xl" id="startbig" data-a="start" data-t="${t}">Start frame 1</button></div><p class="sub">Already playing? Start it now, then change the start time.</p>`}</div>`;
-    if (PH) return `${head}<div class="cols"><div><h1>Table ${t}${L.name ? `<small class="nm">${esc(L.name)}</small>` : ''}</h1>${f ? `<div class="felt gap"><p class="ft">Frame ${n}</p><p class="clk huge" data-clk="${f.s}">${run(BO.now() - f.s)}</p><p class="fa"><b data-famt="${t}">${rs(BO.amt(f, t))}</b> for this frame</p><p class="sub">Started ${clock(f.s)}, ${rateText(t)}</p></div>` : `<div class="felt rest gap"><p class="ft">${n ? `Frame ${n} ended at ${clock(last.e)}` : 'No frame is running'}</p><p class="fa">${n ? `<b>${rs(last.amt)}</b> for ${dur(BO.mins(last))}` : ''}</p></div>`}</div><div><h2 class="first">Bill so far</h2><table class="grid"><tbody>${L.frames.map((r, i) => `<tr><td>Frame ${i + 1}, ${clock(r.s)} to ${r.e ? clock(r.e) : 'now'}</td><td ${r.e ? '' : `data-famt="${t}"`}>${rs(BO.amt(r, t))}</td></tr>`).join('')}${L.items.map(i => `<tr><td>${esc(i.n)}, ${i.q} × ${rs(i.p)}</td><td>${rs(i.p * i.q)}</td></tr>`).join('')}</tbody><tfoot><tr><th>Total</th><td data-sum="${t}">${rs(x.sum)}</td></tr></tfoot></table></div></div>`;
-    const panel = f ? `<div class="felt"><p class="ft">Frame ${n}</p><p class="clk huge" data-clk="${f.s}">${run(BO.now() - f.s)}</p><p class="fa"><b data-famt="${t}">${rs(BO.amt(f, t))}</b> for this frame</p><p class="sub">Started ${clock(f.s)}, ${rateText(t)} <button class="lnk" data-a="fix" data-t="${t}" data-i="${n - 1}">Change start time</button></p><div class="row"><button class="btn main xl" id="endf" data-a="end" data-t="${t}">End frame</button><button class="btn line xl" id="endn" data-a="next" data-t="${t}">End and start next</button></div></div>`
-      : `<div class="felt rest"><p class="ft">${n ? `Frame ${n} ended at ${clock(last.e)}` : 'No frame is running'}</p><p class="fa">${n ? `<b>${rs(last.amt)}</b> for ${dur(BO.mins(last))}` : 'The clock is stopped'}</p><div class="row"><button class="btn main xl" id="endf" data-a="start" data-t="${t}">Start frame ${n + 1}</button></div></div>`;
-    const frames = L.frames.map((r, i) => `<li><button class="fr" data-a="fix" data-t="${t}" data-i="${i}" aria-label="Change frame ${i + 1}"><span class="n">Frame ${i + 1}</span><span>${clock(r.s)} to ${r.e ? clock(r.e) : 'now'}</span><span data-fmin="${r.e ? '' : t}">${dur(BO.mins(r))}</span><b ${r.e ? '' : `data-famt="${t}"`}>${rs(BO.amt(r, t))}</b></button></li>`).reverse().join('');
+    if (!L) return `${head}<h1>Table ${t}</h1><div class="felt off"><p class="ft">This table is free</p><p class="sub">${rateText(t)}</p>${PH ? '' : `<div class="pls">${plInput(0, 0, '')}<i>v</i>${plInput(1, 0, '')}</div><div class="row"><button class="btn main xl" id="startbig" data-a="start" data-t="${t}">Start frame 1</button></div><p class="sub">Names can wait, you can write them any time. Already playing? Start it now, then change the start time.</p>`}</div>`;
+    if (PH) return `${head}<div class="cols"><div><h1>Table ${t}</h1>${versus(L) ? `<p class="vs big2">${versus(L)}</p>` : ''}${f ? `<div class="felt gap"><p class="ft">Frame ${n}</p><p class="clk huge" data-clk="${f.s}">${run(BO.now() - f.s)}</p><p class="fa"><b data-famt="${t}">${rs(BO.amt(f, t))}</b> for this frame</p><p class="sub">Started ${clock(f.s)}, ${rateText(t)}</p></div>` : `<div class="felt rest gap"><p class="ft">${n ? `Frame ${n} ended at ${clock(last.e)}` : 'No frame is running'}</p><p class="fa">${n ? `<b>${rs(last.amt)}</b> for ${dur(BO.mins(last))}${wonText(last) ? `. ${esc(wonText(last))}` : ''}` : ''}</p></div>`}</div><div><h2 class="first">Bill so far</h2><table class="grid"><tbody>${L.frames.map((r, i) => `<tr><td>Frame ${i + 1}, ${clock(r.s)} to ${r.e ? clock(r.e) : 'now'}${r.e && wonText(r) ? `<small>${esc(wonText(r))}</small>` : ''}</td><td ${r.e ? '' : `data-famt="${t}"`}>${rs(BO.amt(r, t))}</td></tr>`).join('')}${L.items.map(i => `<tr><td>${esc(i.n)}, ${i.q} × ${rs(i.p)}</td><td>${rs(i.p * i.q)}</td></tr>`).join('')}</tbody><tfoot><tr><th>Total</th><td data-sum="${t}">${rs(x.sum)}</td></tr></tfoot></table></div></div>`;
+    const panel = f ? `<div class="felt">${n > 1 && !BO.wonBy(L.frames[n - 2]) ? `<div class="ask"><p class="wq">Who won frame ${n - 1}?</p>${who(t, n - 2)}</div>` : ''}<p class="ft">Frame ${n}</p><p class="clk huge" data-clk="${f.s}">${run(BO.now() - f.s)}</p><p class="fa"><b data-famt="${t}">${rs(BO.amt(f, t))}</b> for this frame</p><p class="sub">Started ${clock(f.s)}, ${rateText(t)} <button class="lnk" data-a="fix" data-t="${t}" data-i="${n - 1}">Change start time</button></p><div class="row"><button class="btn main xl" id="endf" data-a="end" data-t="${t}">End frame</button><button class="btn line xl" id="endn" data-a="next" data-t="${t}">End and start next</button></div></div>`
+      : `<div class="felt rest"><p class="ft">${n ? `Frame ${n} ended at ${clock(last.e)}` : 'No frame is running'}</p><p class="fa">${n ? `<b>${rs(last.amt)}</b> for ${dur(BO.mins(last))}` : 'The clock is stopped'}</p>${n ? `<p class="wq">Who won frame ${n}?</p>${who(t, n - 1)}` : ''}<div class="row"><button class="btn main xl" id="endf" data-a="start" data-t="${t}">Start frame ${n + 1}</button></div></div>`;
+    const frames = L.frames.map((r, i) => `<li><button class="fr" data-a="fix" data-t="${t}" data-i="${i}" aria-label="Change frame ${i + 1}"><span class="n">Frame ${i + 1}</span><span>${clock(r.s)} to ${r.e ? clock(r.e) : 'now'}${r.e ? `<small data-won="${i}">${esc(wonText(r))}</small>` : ''}</span><span data-fmin="${r.e ? '' : t}">${dur(BO.mins(r))}</span><b ${r.e ? '' : `data-famt="${t}"`}>${rs(BO.amt(r, t))}</b></button></li>`).reverse().join('');
     const k = ui.snack, set = BO.S.set.items;
     const form = k ? `<form class="snk" data-f="snack" data-t="${t}">${k.other ? `<label class="fl wide">What did they take?<input name="n" id="sn" maxlength="40" autocomplete="off" placeholder="Coffee, tip, glove"></label>` : `<p class="wide"><b>${esc(k.n)}</b></p>`}<label class="fl">Price of one<span class="rs"><input name="p" id="sp" type="number" inputmode="numeric" min="0" step="1" value="${k.p || ''}"></span></label><div class="fl">How many<span class="qty"><button type="button" data-a="sq" data-d="-1" aria-label="One less">−</button><output id="sqn">${k.q}</output><button type="button" data-a="sq" data-d="1" aria-label="One more">+</button></span></div><p class="err wide" role="alert"></p><div class="row wide"><button class="btn main" id="sadd">Add to bill</button><button type="button" class="btn" data-a="snackx">Cancel</button></div></form>` : '';
     const tiles = food => set.map((i, j) => !!i.g === food ? `<button data-a="snack" data-i="${j}" class="${k && !k.other && k.n === i.n ? 'on' : ''}">${esc(i.n)}<small>${i.p ? rs(i.p) : 'Add price'}</small></button>` : '').join(''), menu = tiles(true);
     const lines = L.items.map(i => `<li><span class="n">${esc(i.n)}</span><label class="rs sm"><span class="vh">Price of one ${esc(i.n)}</span><input type="number" inputmode="numeric" min="0" step="1" value="${i.p}" data-c="iprice" data-t="${t}" data-id="${i.id}"></label><span class="qty sm"><button data-a="q" data-t="${t}" data-id="${i.id}" data-d="-1" aria-label="One less ${esc(i.n)}">−</button><output>${i.q}</output><button data-a="q" data-t="${t}" data-id="${i.id}" data-d="1" aria-label="One more ${esc(i.n)}">+</button></span><b>${rs(i.p * i.q)}</b></li>`).join('');
-    return `${head}<div class="cols"><div><div class="hd"><h1>Table ${t}</h1><label class="who"><span class="vh">Customer name</span><input value="${esc(L.name)}" placeholder="Customer name" maxlength="40" autocomplete="off" data-c="name" data-t="${t}"></label></div>${panel}
-      <h2>Frames</h2>${frames ? `<ul class="frs">${frames}</ul><p class="hint">Tap a frame to correct its time or amount.</p>` : '<p class="hint">No frames yet.</p>'}</div>
+    return `${head}<div class="cols"><div><h1>Table ${t}</h1><div class="pls">${plInput(0, t, L.p[0])}<p class="score" role="img" aria-label="Frames won"><b data-sc="0">${score(L, 0)}</b><i>–</i><b data-sc="1">${score(L, 1)}</b></p>${plInput(1, t, L.p[1])}</div>${panel}
+      <h2>Frames</h2>${frames ? `<ul class="frs">${frames}</ul><p class="hint">Tap a frame to correct its time, amount or winner.</p>` : '<p class="hint">No frames yet.</p>'}</div>
       <div><h2 class="first">Snacks and other</h2><div class="tiles">${tiles(false)}<button data-a="snack" data-i="-1" class="${k?.other ? 'on' : ''}">Other<small>Type it in</small></button></div>${k?.g ? '' : form}${menu ? `<h2 class="mh">Food menu</h2><div class="tiles">${menu}</div>${k?.g ? form : ''}` : ''}
       ${lines ? `<ul class="its">${lines}</ul>` : '<p class="hint">Nothing added yet.</p>'}
       <div class="pay">${lineTotal(t, x)}</div>
@@ -93,20 +103,20 @@
     const s = BO.S.set;
     return `<article class="slip" id="slip"><header><h2>${esc(s.name)}</h2><p>${esc([s.place, s.phone].filter(Boolean).join(', '))}</p></header>
       <p class="meta"><span>Bill ${b.no}</span><span>Table ${b.t}</span><span>${date(BO.ymd(new Date(b.at)))}</span></p>${b.name ? `<p class="meta"><span id="slipname">${esc(b.name)}</span></p>` : '<p class="meta"><span id="slipname"></span></p>'}
-      <table><tbody>${b.frames.map((f, i) => `<tr><td>Frame ${i + 1}<small>${clock(f.s)} to ${clock(f.e)}, ${dur(f.mins)}</small></td><td>${rs(f.amt)}</td></tr>`).join('')}${b.items.map(i => `<tr><td>${esc(i.n)}<small>${i.q} × ${rs(i.p)}</small></td><td>${rs(i.p * i.q)}</td></tr>`).join('')}</tbody>
+      <table><tbody>${b.frames.map((f, i) => `<tr><td>Frame ${i + 1}<small>${clock(f.s)} to ${clock(f.e)}, ${dur(f.mins)}${wonText(f) ? `<br>${esc(wonText(f))}` : ''}</small></td><td>${rs(f.amt)}</td></tr>`).join('')}${b.items.map(i => `<tr><td>${esc(i.n)}<small>${i.q} × ${rs(i.p)}</small></td><td>${rs(i.p * i.q)}</td></tr>`).join('')}</tbody>
       <tfoot><tr class="less" ${b.less ? '' : 'hidden'}><td>Less</td><td id="slipless">−${rs(b.less)}</td></tr><tr class="sum"><td>Total</td><td id="sliptotal">${rs(b.total)}</td></tr></tfoot></table>
-      <p class="end">${open ? 'Thank you for playing' : `${paidText(b)}. Thank you for playing`}</p></article>`;
+      ${tally(b.frames) ? `<p class="tally">${esc(tally(b.frames))}</p>` : ''}<p class="end">${open ? 'Thank you for playing' : `${paidText(b)}. Thank you for playing`}</p></article>`;
   }
   function draft(t) {
     const L = BO.S.live[t], x = BO.totals(t), less = Math.min(L.less || 0, x.sum);
-    return { no: BO.billNo(t), t, name: L.name, phone: L.phone, at: Date.now(), frames: L.frames.map(f => ({ ...f, mins: BO.mins(f) })), items: L.items, time: x.time, snack: x.snack, less, total: x.sum - less, pay: '', paidAt: 0 };
+    return { no: BO.billNo(t), t, name: BO.nameOf(L), phone: L.phone, at: Date.now(), frames: L.frames.map(f => ({ ...f, mins: BO.mins(f) })), items: L.items, time: x.time, snack: x.snack, less, total: x.sum - less, pay: '', paidAt: 0 };
   }
   const share = '<div class="row"><button type="button" class="btn" data-a="print">Print</button><button type="button" class="btn" data-a="wa">Send on WhatsApp</button></div>';
   function vBill(t) {
     const L = BO.S.live[t]; if (PH || !L || BO.running(L)) { location.replace(`#/t/${t}`); return ''; }
     const b = draft(t), names = { cash: 'Cash', upi: 'UPI', due: 'Pay later' };
     return `<div class="top">${back(`#/t/${t}`, `Table ${t}`)}</div><div class="cols billv"><div>${slip(b, true)}</div><form class="pane" data-f="close" data-t="${t}" novalidate><h1>Final bill</h1><p class="big" id="bigtotal">${rs(b.total)}</p>
-      <label class="fl">Customer name<input value="${esc(L.name)}" maxlength="40" autocomplete="off" data-c="name" data-t="${t}" id="bname"></label>
+      <label class="fl">Customer name<input value="${esc(b.name)}" maxlength="60" autocomplete="off" data-c="name" data-t="${t}" id="bname"></label>
       <div class="two"><label class="fl">Mobile for WhatsApp<input value="${esc(L.phone)}" type="tel" inputmode="tel" maxlength="14" autocomplete="off" data-c="phone" data-t="${t}" id="bphone"></label><label class="fl">Less (discount)<span class="rs"><input value="${L.less || ''}" type="number" inputmode="numeric" min="0" step="1" data-c="less" data-t="${t}" id="bless"></span></label></div>
       <fieldset class="seg"><legend>How are they paying?</legend>${Object.keys(names).map(k => `<label><input type="radio" name="pay" value="${k}" ${ui.pay === k ? 'checked' : ''}><span>${names[k]}</span></label>`).join('')}</fieldset><p class="err" role="alert"></p>
       <button class="btn main xl" id="closeb">${ui.pay === 'due' ? 'Save as not paid, free the table' : 'Paid, free the table'}</button>${share}</form></div>`;
@@ -118,7 +128,7 @@
   }
   function waText(b) {
     const s = BO.S.set;
-    return [`*${s.name}*${s.place ? ', ' + s.place : ''}`, `Bill ${b.no}, Table ${b.t}, ${date(BO.ymd(new Date(b.at)))}`, '', ...b.frames.map((f, i) => `Frame ${i + 1}: ${clock(f.s)} to ${clock(f.e)}, ${dur(f.mins)}, ₹${num(f.amt)}`), ...b.items.map(i => `${i.n}: ${i.q} × ₹${num(i.p)} = ₹${num(i.p * i.q)}`), ...(b.less ? [`Less: ₹${num(b.less)}`] : []), '', `*Total: ₹${num(b.total)}*`, 'Thank you for playing'].join('\n');
+    return [`*${s.name}*${s.place ? ', ' + s.place : ''}`, `Bill ${b.no}, Table ${b.t}, ${date(BO.ymd(new Date(b.at)))}`, '', ...b.frames.map((f, i) => `Frame ${i + 1}: ${clock(f.s)} to ${clock(f.e)}, ${dur(f.mins)}, ₹${num(f.amt)}${wonText(f) ? `, ${wonText(f)}` : ''}`), ...b.items.map(i => `${i.n}: ${i.q} × ₹${num(i.p)} = ₹${num(i.p * i.q)}`), ...(b.less ? [`Less: ₹${num(b.less)}`] : []), '', ...(tally(b.frames) ? [tally(b.frames)] : []), `*Total: ₹${num(b.total)}*`, 'Thank you for playing'].join('\n');
   }
 
   /* ---------- bills of a day ---------- */
@@ -229,14 +239,14 @@
     const read = v => ({ s: near(f.s, v.s), e: f.e ? near(f.e, v.e) : 0 });
     const v = await ask({
       title: `Frame ${i + 1}`, ok: 'Save', extra: `<button type="button" class="lnk dim" data-x="del">Remove this frame</button>`,
-      body: `<div class="two"><label class="fl">Started<input type="time" name="s" value="${hm(f.s)}" autofocus></label>${f.e ? `<label class="fl">Ended<input type="time" name="e" value="${hm(f.e)}"></label>` : ''}</div>${f.e ? `<label class="fl">Amount<span class="rs"><input type="number" name="a" inputmode="numeric" min="0" step="1" value="${f.amt}"></span></label><p class="hint" id="calc"></p>` : ''}`,
+      body: `<div class="two"><label class="fl">Started<input type="time" name="s" value="${hm(f.s)}" autofocus></label>${f.e ? `<label class="fl">Ended<input type="time" name="e" value="${hm(f.e)}"></label>` : ''}</div>${f.e ? `<label class="fl">Amount<span class="rs"><input type="number" name="a" inputmode="numeric" min="0" step="1" value="${f.amt}"></span></label><p class="hint" id="calc"></p><label class="fl">Winner<select name="w"><option value="">Not marked</option>${[0, 1].map(k => `<option value="${k}" ${f.w === k ? 'selected' : ''}>${esc(BO.tag(f.p, k))}</option>`).join('')}</select></label>` : ''}`,
       onOpen: fm => { if (!f.e) return; let own = f.own; const show = () => { const x = read(Object.fromEntries(new FormData(fm))); if (!(x.e >= x.s)) return; const m = BO.mins(x), a = BO.price(f.mode, f.rate, m); if (!own) fm.a.value = a; $('#calc').textContent = `${dur(m)}. ${f.mode === 'time' ? `${perMin(f.rate)} a minute makes ${rs(a)}` : `${rs(a)} a frame`}.`; }; fm.a.oninput = () => { own = true; }; fm.s.oninput = fm.e.oninput = show; show(); },
       check: x => { const r = read(x), now = Date.now(); if (Number.isNaN(r.s) || Number.isNaN(r.e)) return 'Fill in the time.'; if (r.s > now || r.e > now) return 'That time has not come yet.'; if (f.e && r.e < r.s) return 'The end is before the start.'; if (pv && M(r.s) < M(pv.e)) return `Frame ${i} ended at ${clock(pv.e)}. Start this one after that.`; if (nx && M(r.e) > M(nx.s)) return `Frame ${i + 2} started at ${clock(nx.s)}. End this one before that.`; if (f.e && (x.a === '' || Number.isNaN(int(x.a)))) return 'Write the amount.'; return ''; },
     });
     if (!v) return;
     if (v === 'del') return did(BO.act(s => { s.live[t].frames.splice(i, 1); }), `Frame ${i + 1} removed`);
     const r = read(v);
-    did(BO.act(s => { const g = s.live[t].frames[i]; g.s = r.s; if (g.e) { g.e = r.e; g.amt = int(v.a); g.own = g.amt !== BO.price(g.mode, g.rate, BO.mins(g)); } if (i === 0) s.live[t].opened = r.s; }), `Frame ${i + 1} changed`);
+    did(BO.act(s => { const g = s.live[t].frames[i]; g.s = r.s; if (g.e) { g.e = r.e; g.amt = int(v.a); g.own = g.amt !== BO.price(g.mode, g.rate, BO.mins(g)); if (v.w === '') delete g.w; else g.w = Number(v.w); } if (i === 0) s.live[t].opened = r.s; }), `Frame ${i + 1} changed`);
   }
 
   /* ---------- files ---------- */
@@ -259,14 +269,15 @@
     join: d => { if (!KEY.test(d.k)) { toast('This link is not complete. Scan the code again'); return; } Link.join(d.k); },
     leave: async () => { if (await ask({ title: 'Disconnect this phone?', body: '<p>The copy on this phone is removed. Nothing changes on the counter.</p>', ok: 'Disconnect', danger: 1 })) Link.leave(); },
     undo: () => { const u = lastUndo; if (!u) return; BO.undo(u); $('#toast').classList.remove('on'); lastUndo = null; const r = ui.route.split('/'); if (r[0] === 'bill' && !BO.bill(Number(r[1]))) { const L = BO.TABLES.find(t => BO.S.live[t]?.no === Number(r[1])); location.hash = L ? `#/t/${L}` : '#/bills'; } else render(); },
-    start: d => { const t = Number(d.t), n = (BO.S.live[t]?.frames.length || 0) + 1; did(BO.start(t), `Table ${t}: frame ${n} started`); },
+    start: d => { const t = Number(d.t), n = (BO.S.live[t]?.frames.length || 0) + 1, p = [0, 1].map(i => !BO.S.live[t] && $('#pl' + i)?.value.trim() || ''); if (sameName(p)) { toast('Both names are the same. Add a letter to one of them'); return; } did(BO.start(t, p), `Table ${t}: frame ${n} started`); },
     end: d => { const t = Number(d.t), n = BO.S.live[t].frames.length; did(BO.end(t), `Table ${t}: frame ${n} ended at ${clock(Date.now())}`); },
+    win: d => { const t = Number(d.t), i = Number(d.i), w = Number(d.w), f = BO.S.live[t].frames[i], off = f.w === w; did(BO.setWin(t, i, off ? null : w), off ? `Frame ${i + 1} has no winner now` : `${BO.tag(f.p, w)} won frame ${i + 1}`); },
     next: d => { const t = Number(d.t), n = BO.S.live[t].frames.length; did(BO.end(t, true), `Frame ${n} ended, frame ${n + 1} started`); },
     fix: d => fix(Number(d.t), Number(d.i)),
     bill: d => { const t = Number(d.t), r = BO.running(BO.S.live[t]) ? BO.end(t) : null; location.hash = `#/t/${t}/bill`; if (r) toast('Frame ended for the bill', r.undo); },
     cancel: async d => {
       const t = Number(d.t), x = BO.totals(t); if (!await ask({ title: `Cancel table ${t}?`, body: `<p>${x.sum ? `${rs(x.sum)} will not be billed. ` : ''}The table becomes free. The owner page shows that it was cancelled.</p>`, ok: 'Cancel the table', cancel: 'Keep playing', danger: 1 })) return;
-      const r = BO.act(s => { const L = s.live[t]; s.log.push({ t: Date.now(), text: `Table ${t} cancelled without a bill${L.name ? ` (${L.name})` : ''}`, amt: x.sum }); delete s.live[t]; }); location.hash = '#/'; toast(`Table ${t} is free`, r.undo);
+      const r = BO.act(s => { const L = s.live[t]; s.log.push({ t: Date.now(), text: `Table ${t} cancelled without a bill${BO.nameOf(L) ? ` (${BO.nameOf(L)})` : ''}`, amt: x.sum }); delete s.live[t]; }); location.hash = '#/'; toast(`Table ${t} is free`, r.undo);
     },
     snack: d => { const i = Number(d.i), it = BO.S.set.items[i]; ui.snack = it ? { n: it.n, p: it.p, q: 1, g: it.g } : { other: 1, n: '', p: 0, q: 1 }; render(); $(it ? (it.p ? '#sadd' : '#sp') : '#sn').focus(); $('.snk').scrollIntoView({ block: 'nearest' }); },
     snackx: () => { ui.snack = null; render(); },
@@ -298,7 +309,7 @@
   const F = {
     join: v => { const k = v.k.trim().split('/').pop(); if (!KEY.test(k)) return 'This is not the whole link. Copy it again on the counter.'; Link.join(k); },
     snack: (v, f) => { const n = ui.snack.other ? v.n.trim() : ui.snack.n, p = int(v.p); if (!n) return 'Write what it is.'; if (v.p === '' || Number.isNaN(p)) return 'Write the price.'; const q = ui.snack.q; ui.snack = null; did(BO.addItem(Number(f.dataset.t), n, p, q), `${n} added, ${rs(p * q)}`); },
-    close: (v, f) => { const t = Number(f.dataset.t); if (v.pay === 'due' && !BO.S.live[t].name.trim()) { $('#bname').focus(); return 'Write the customer name, so you know who has to pay.'; } const r = BO.closeBill(t, v.pay); location.replace(`#/bill/${r.out.no}`); toast(`Bill saved. Table ${t} is free`, r.undo); },
+    close: (v, f) => { const t = Number(f.dataset.t); if (v.pay === 'due' && !BO.nameOf(BO.S.live[t]).trim()) { $('#bname').focus(); return 'Write the customer name, so you know who has to pay.'; } const r = BO.closeBill(t, v.pay); location.replace(`#/bill/${r.out.no}`); toast(`Bill saved. Table ${t} is free`, r.undo); },
     newpin: v => { const bad = pinRule(v); if (bad) return bad; ui.owner = true; ui.code = BO.setPin(v.pin); render(); },
     unlock: v => { const bad = pinCheck(v.pin); if (bad) { $('[name=pin]').value = ''; return bad; } ui.owner = true; render(); },
     exp: v => { const a = int(v.amt); if (!a) return 'Write the amount.'; if (!/^\d{4}-\d\d-\d\d$/.test(v.d)) return 'Choose the date.'; ui.cat = v.cat; did(BO.addExp({ d: v.d, cat: v.cat, amt: a, note: v.note.trim() }), `${v.cat} ${rs(a)} added`); if (!v.d.startsWith(ui.month || BO.today().slice(0, 7))) toast(`Added to ${monthName(v.d.slice(0, 7))}`); $('#xamt').focus({ preventScroll: true }); },
@@ -306,7 +317,13 @@
   };
   const quiet = fn => { BO.act(fn); lastUndo = null; $('#toast').classList.remove('on'); };
   const C = {
-    name: e => { quiet(s => { s.live[e.dataset.t].name = e.value.trim(); }); const n = $('#slipname'); if (n) n.textContent = e.value.trim(); },
+    name: e => { quiet(s => { s.live[e.dataset.t].name = e.value.trim(); }); e.value = $('#slipname').textContent = BO.nameOf(BO.S.live[e.dataset.t]); },
+    player: async e => {
+      const t = Number(e.dataset.t), i = Number(e.dataset.i), L = BO.S.live[t], v = e.value.trim(), old = L.p[i], n = old && v ? L.frames.filter(f => f.e && f.p[i] === old).length : 0; e.value = v; if (v === old) return;
+      if (sameName(i ? [L.p[0], v] : [v, L.p[1]])) { e.value = old; toast('Both names are the same. Add a letter to one of them'); return; }
+      let fix = !old; if (n) { const a = await ask({ title: `Is ${v} a new player?`, body: `<p>${esc(old)} has played ${many(n, 'frame')} at this table.</p>`, ok: 'Yes, new player', cancel: '', extra: '<button type="button" class="btn" data-x="fix">No, only correct the name</button>' }); if (!a || !BO.S.live[t]) { render(); return; } fix = a === 'fix'; }
+      BO.setPlayer(t, i, v, fix); lastUndo = null; $('#toast').classList.remove('on'); n ? render() : relabel(t);
+    },
     phone: e => quiet(s => { s.live[e.dataset.t].phone = e.value.trim(); }),
     less: e => { const t = Number(e.dataset.t); quiet(s => { s.live[t].less = int(e.value) || 0; }); const b = draft(t); if (b.less !== (int(e.value) || 0)) e.value = b.less || ''; $('.less').hidden = !b.less; $('#slipless').textContent = '−' + rs(b.less); $('#sliptotal').textContent = $('#bigtotal').textContent = rs(b.total); },
     iprice: e => { const p = int(e.value); if (e.value === '' || Number.isNaN(p)) { render(); return; } did(BO.act(s => { s.live[e.dataset.t].items.find(i => i.id === Number(e.dataset.id)).p = p; })); },
@@ -323,7 +340,7 @@
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const d = b.dataset, k = d.a + (d.t || '') + (d.i || ''), now = Date.now();
     if (!['q', 'sq', 'day', 'month'].includes(d.a) && lastTap.k === k && now - lastTap.at < 600) return;
-    lastTap = { k, at: now, hold: ['start', 'end', 'next', 'bill'].includes(d.a) ? now + 500 : 0 }; A[d.a]?.(d);
+    lastTap = { k, at: now, hold: ['start', 'end', 'next', 'bill', 'win'].includes(d.a) ? now + 500 : 0 }; A[d.a]?.(d);
   });
   document.addEventListener('submit', e => { const f = e.target.closest('[data-f]'); if (!f) return; e.preventDefault(); const bad = F[f.dataset.f](Object.fromEntries(new FormData(f)), f), el = $('.err', f); if (el && document.contains(f)) el.textContent = bad || ''; });
   document.addEventListener('change', async e => {
@@ -350,7 +367,7 @@
 
   /* ---------- start ---------- */
   (async () => {
-    try { const had = await BO.load(); if (BO.DEMO && !had) await window.demoFill(BO); }
+    try { const had = await BO.load(); if (BO.DEMO && (!had || BO.S.set.dv !== 2)) await window.demoFill(BO); }
     catch (e) { console.error(e); $('#app').innerHTML = '<div class="lock"><h1>This browser cannot save bills</h1><p>Open this page in normal Chrome or Edge, not in a private window.</p></div>'; return; }
     BO.on(w => { if (w === 'saved') return; if (w === 'link') { status(); const e = $('#lstate'), i = Link.info(); if (e && i.role === 'main') e.textContent = phones(i); else if (e) render(true); if (PH && !Link.info().seen !== !!$('#wait')) render(true); return; } if (w === 'other') { head(); if (!$('#dlg').open) render(true); } else toast('Not saved. This device may be full. Save a backup now.'); });
     if (BO.DEMO) { document.body.classList.add('demo'); $$('#nav a').forEach(a => a.href = a.getAttribute('href')); }

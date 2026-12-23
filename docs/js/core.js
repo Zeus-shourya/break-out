@@ -24,6 +24,7 @@ const BO = (() => {
     for (const t of TABLES) if (set.rate[t].h === 240) set.rate[t].h = RATE;
     if (set.mode === 'time') set.rateOk = true; return core;
   };
+  const withPlayers = core => { for (const L of Object.values(core.live)) { L.p ||= ['', '']; for (const f of L.frames) if (f.e) f.p ||= ['', '']; } return core; };
   const fresh = () => withMenu({
     v: 1, seq: 1, xseq: 1,
     set: {
@@ -41,7 +42,7 @@ const BO = (() => {
   /* a phone shows the counter's time, also when one of the two clocks is wrong */
   let skew = 0; const now = () => Date.now() + skew;
   const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => (b % 36).toString(36)).join('') + Date.now().toString(36).slice(-4);
-  const tidy = core => { core.epoch ||= 0; for (const e of core.exp) { if (typeof e.id === 'number') e.id = 'c' + e.id; e.u ||= 1; } return withRate(withMenu(core)); };
+  const tidy = core => { core.epoch ||= 0; for (const e of core.exp) { if (typeof e.id === 'number') e.id = 'c' + e.id; e.u ||= 1; } return withPlayers(withRate(withMenu(core))); };
 
   /* ---------- storage ---------- */
   const open = () => new Promise((ok, no) => {
@@ -112,11 +113,17 @@ const BO = (() => {
     const time = L.frames.reduce((a, f) => a + amt(f, t, now), 0), snack = L.items.reduce((a, i) => a + i.p * i.q, 0);
     return { time, snack, sum: time + snack, mins: L.frames.reduce((a, f) => a + mins(f, now), 0) };
   }
-  const start = (t, at = Date.now()) => act(s => {
-    const L = s.live[t] ||= { opened: at, name: '', phone: '', less: 0, no: 0, frames: [], items: [] };
+  /* Two players at each table. A frame keeps the names it was played with (f.p) and who won it (f.w is 0 or 1), so a new player can take over in between. */
+  const tag = (p, i) => p?.[i] || `Player ${i + 1}`, wonBy = f => f.w === 0 || f.w === 1 ? tag(f.p, f.w) : '';
+  const wins = frames => { const m = new Map(); for (const f of frames) if (wonBy(f)) for (const i of [0, 1]) m.set(tag(f.p, i), (m.get(tag(f.p, i)) || 0) + (f.w === i ? 1 : 0)); return m; };
+  const nameOf = L => L.name || L.p.filter(Boolean).join(' and ');
+  const setWin = (t, i, w) => act(s => { const f = s.live[t].frames[i]; if (w === null) delete f.w; else f.w = w; });
+  const setPlayer = (t, i, n, old) => act(s => { const L = s.live[t], was = L.p[i]; L.p[i] = n; if (old) for (const f of L.frames) if (f.e && f.p[i] === was) f.p[i] = n; });
+  const start = (t, p, at = Date.now()) => act(s => {
+    const L = s.live[t] ||= { opened: at, name: '', phone: '', less: 0, no: 0, p: p || ['', ''], frames: [], items: [] };
     if (!running(L)) L.frames.push({ s: at, e: 0 });
   });
-  const stop = (f, t, at) => { f.e = at; f.mode = S.set.mode; f.rate = rateFor(t); f.amt = price(f.mode, f.rate, mins(f)); f.own = false; };
+  const stop = (f, t, at) => { f.e = at; f.mode = S.set.mode; f.rate = rateFor(t); f.amt = price(f.mode, f.rate, mins(f)); f.own = false; f.p = [...S.live[t].p]; };
   const end = (t, again, at = Date.now()) => act(s => {
     const L = s.live[t], f = running(L); if (!f) return;
     stop(f, t, at); if (again) L.frames.push({ s: at, e: 0 });
@@ -137,8 +144,8 @@ const BO = (() => {
       const L = s.live[t], now = Date.now(), open = running(L); if (open) stop(open, t, now); if (!L.no) L.no = s.seq++;
       const x = totals(t, now), less = Math.min(L.less || 0, x.sum);
       const b = {
-        no: L.no, t, name: L.name, phone: L.phone, at: now,
-        frames: L.frames.map(f => ({ s: f.s, e: f.e, mins: mins(f), mode: f.mode, rate: f.rate, amt: f.amt })),
+        no: L.no, t, name: nameOf(L), phone: L.phone, at: now,
+        frames: L.frames.map(f => ({ s: f.s, e: f.e, mins: mins(f), mode: f.mode, rate: f.rate, amt: f.amt, p: f.p, ...(wonBy(f) && { w: f.w }) })),
         items: L.items.map(({ n, p, q }) => ({ n, p, q })),
         time: x.time, snack: x.snack, less, total: x.sum - less, pay, paidAt: pay === 'due' ? 0 : now,
       };
@@ -193,7 +200,7 @@ const BO = (() => {
   }
   /* on the phone only: take over the counter's picture */
   async function takeCore(core, days) {
-    const exp = S.exp, epoch = core.epoch || 0; S = { ...fresh(), ...core, exp: exp.filter(e => e.u > epoch) };
+    const exp = S.exp, epoch = core.epoch || 0; S = { ...fresh(), ...withPlayers(core), exp: exp.filter(e => e.u > epoch) };
     const gone = []; for (const [d, bs] of byDay()) if (!days[d]) for (const b of bs) { bills.delete(b.no); gone.push(b.no); }
     await save(gone);
   }
@@ -213,7 +220,7 @@ const BO = (() => {
 
   return {
     TABLES, CATS, DEMO, MIN, fresh, load, save, act, undo, putBill, delBill, ymd, dayOf, today, shiftDay, shiftMonth, daysIn, running, mins, price, rateFor, amt, totals,
-    start, end, addItem, billNo, closeBill, list, isDue, day, month, setPin, pinOk, recOk, backup, valid, replace, sum,
+    tag, wonBy, wins, nameOf, setWin, setPlayer, start, end, addItem, billNo, closeBill, list, isDue, day, month, setPin, pinOk, recOk, backup, valid, replace, sum,
     PHONE, ROLE, now, uid, kv, tell, addExp, delExp, byDay, dayHash, digest, expHash, mergeExp, takeCore, takeDay, setSkew: ms => { skew = Math.abs(ms) > 3000 ? ms : 0; }, get exp() { return S.exp.filter(e => !e.del); },
     get S() { return S; }, bill: no => bills.get(no), on: f => listeners.push(f),
   };
