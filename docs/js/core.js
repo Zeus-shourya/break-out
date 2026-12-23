@@ -17,11 +17,18 @@ const BO = (() => {
     for (const [n, p] of Object.entries(MENU)) { const i = set.items.find(x => x.n.toLowerCase() === n.toLowerCase()); if (i) { i.g = 'food'; i.p ||= p; } else set.items.push({ n, p, g: 'food' }); }
     return core;
   };
+  /* The club charges ₹3 a minute (kept as an hourly rate). A club that still has the first sample, ₹240 an hour, is put right once. */
+  const RATE = 180;
+  const withRate = core => {
+    const set = core.set; if (set.rv) return core; set.rv = 1;
+    for (const t of TABLES) if (set.rate[t].h === 240) set.rate[t].h = RATE;
+    if (set.mode === 'time') set.rateOk = true; return core;
+  };
   const fresh = () => withMenu({
     v: 1, seq: 1, xseq: 1,
     set: {
       name: 'Break Out Snooker Club', place: 'Sonipat', phone: '',
-      mode: 'time', rate: Object.fromEntries(TABLES.map(t => [t, { h: 240, f: 100 }])), rateOk: false, dayEnd: 5,
+      mode: 'time', rate: Object.fromEntries(TABLES.map(t => [t, { h: RATE, f: 100 }])), rateOk: true, rv: 1, dayEnd: 5,
       items: ['Chips', 'Kurkure', 'Cigarette', 'Cold drink', 'Water', 'Tea'].map(n => ({ n, p: 0 })),
       pin: '', rec: '',
     },
@@ -34,7 +41,7 @@ const BO = (() => {
   /* a phone shows the counter's time, also when one of the two clocks is wrong */
   let skew = 0; const now = () => Date.now() + skew;
   const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => (b % 36).toString(36)).join('') + Date.now().toString(36).slice(-4);
-  const tidy = core => { core.epoch ||= 0; for (const e of core.exp) { if (typeof e.id === 'number') e.id = 'c' + e.id; e.u ||= 1; } return withMenu(core); };
+  const tidy = core => { core.epoch ||= 0; for (const e of core.exp) { if (typeof e.id === 'number') e.id = 'c' + e.id; e.u ||= 1; } return withRate(withMenu(core)); };
 
   /* ---------- storage ---------- */
   const open = () => new Promise((ok, no) => {
